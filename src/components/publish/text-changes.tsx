@@ -146,6 +146,8 @@ function ChangeRow({
   const tooLongBy = limit === undefined ? 0 : newText.length - limit;
   const { segments, mode } = computeDiff(change.oldValue ?? "", newText);
   const inVersionEditor = change.source === "version";
+  // Screen readers list the buttons without the row they stand in.
+  const which = `${label}, ${language}`;
 
   return (
     <div className="space-y-1.5">
@@ -164,7 +166,12 @@ function ChangeRow({
             </span>
           )}
           {onCopy && (
-            <Button variant="ghost" size="sm" onClick={() => onCopy(newText, label)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Copy ${which}`}
+              onClick={() => onCopy(newText, label)}
+            >
               <Copy className="mr-1.5 h-3.5 w-3.5" />
               Copy
             </Button>
@@ -172,16 +179,34 @@ function ChangeRow({
         </span>
       </div>
       <div className="rounded-md border bg-muted/30 p-3 font-mono text-sm">
-        {change.oldValue ? (
-          <InlineDiff
-            segments={segments}
-            mode={mode === "line" ? "line-by-line" : "inline"}
-            className="wrap-anywhere"
-          />
-        ) : (
+        {!change.oldValue ? (
           <span className="rounded bg-green-500/20 px-0.5 text-green-400 whitespace-pre-wrap wrap-anywhere">
             {newText}
           </span>
+        ) : mode === "line" ? (
+          <InlineDiff segments={segments} mode="line-by-line" className="wrap-anywhere" />
+        ) : (
+          // Each text on its own line: whoever approves it reads it whole.
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+            <dt className="text-muted-foreground">Store</dt>
+            <dd>
+              <InlineDiff
+                segments={segments.filter((s) => s.type !== "added")}
+                className="wrap-anywhere"
+              />
+            </dd>
+            <dt className="text-muted-foreground">New</dt>
+            <dd>
+              {newText ? (
+                <InlineDiff
+                  segments={segments.filter((s) => s.type !== "removed")}
+                  className="wrap-anywhere"
+                />
+              ) : (
+                <span className="text-muted-foreground">(empty)</span>
+              )}
+            </dd>
+          </dl>
         )}
       </div>
       {tooLongBy > 0 && (
@@ -195,6 +220,7 @@ function ChangeRow({
           <Button
             variant="outline"
             size="sm"
+            aria-label={`Keep the store text: ${which}`}
             disabled={disabled || keepStoreText.isPending}
             onClick={() => keepStoreText.keep(language, change)}
           >
@@ -208,7 +234,10 @@ function ChangeRow({
         )}
         {(!inVersionEditor || versionHref) && (
           <Button variant="ghost" size="sm" className="max-md:hidden" asChild>
-            <Link href={inVersionEditor && versionHref ? versionHref : `/apps/${appId}/text`}>
+            <Link
+              aria-label={inVersionEditor ? undefined : `Edit ${which}`}
+              href={inVersionEditor && versionHref ? versionHref : `/apps/${appId}/text`}
+            >
               <Pencil className="h-3.5 w-3.5" />
               {inVersionEditor ? "Open the version editor" : "Edit"}
             </Link>

@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast, Toaster } from "sonner";
+
+import type { PublishingOverview } from "@/lib/types";
+
+mock.module("next/navigation", () => ({
+  useParams: () => ({ appId: "app-1" }),
+  usePathname: () => "/apps/app-1/publish",
+  useRouter: () => ({ push: () => {}, replace: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const { default: PublishPage } = await import("./page");
+
+type Change = PublishingOverview["listings"]["changes"][number];
+
+const STORE = { shortDesc: "Plan trips with friends", title: "Trips" };
+
+/** The drafts of the fake backend, which compares them with STORE. */
+let drafts: Record<string, string>;
+let withDiffs: boolean;
+let versionChange: Change | null;
+let putStatus: number;
+let requests: { body?: unknown; method: string; path: string }[];
+let originalFetch: typeof fetch;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
+
+function overview() {
+  const diffs = Object.entries(STORE)
+    .filter(([field, oldValue]) => drafts[field] !== oldValue)
+    .map(([field, oldValue]) => ({
+      field,
+      newValue: drafts[field],
+      oldValue,
+      source: "listing" as const,
+    }));
+  const changes: Change[] = [];
+  if (diffs.length > 0) {
+    changes.push({
+      fields: diffs.map((d) => d.field),
+      language: "en-US",
+      ...(withDiffs && { diffs }),
+    });
+  }
+  if (versionChange) changes.push(versionChange);
+  return {
+    assets: { added: 0, count: 0, removed: 0 },
+    hasPendingChanges: changes.length > 0,
+    listings: { changes, count: changes.length },
+    version: {
+      id: "v-1",
+      isEditable: true,
+      state: "PREPARE_FOR_SUBMISSION",
+      versionString: "2.4.0",
+    },
+  };
+}
+
+beforeEach(() => {
+  drafts = { shortDesc: "Itinerary and packing list", title: "Trips: Plan" };
+  withDiffs = true;
+  versionChange = null;
+  putStatus = 200;
+  requests = [];
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ body, method, path });
+    if (path === "/api/apps/app-1") {
+      return json({
+        app: {
+          id: "app-1",
+          name: "Trips",
+          platform: "ios",
+          store: { connectionMode: "api", type: "app_store" },
+        },
+      });
+    }
+    if (path.endsWith("/publishing/overview")) return json(overview());
+    if (path.endsWith("/publishing/versions")) {
+      return json({ versions: [{ id: "v-1", isEditable: true }] });
+    }
+    if (method === "PUT" && path === "/api/apps/app-1/listings/en-US") {
+      if (putStatus !== 200) {
+        return json({ code: "X", data: { info: "The draft was not saved" } }, putStatus);
+      }
+      drafts = { ...drafts, ...body };
+      return json({ listing: drafts });
+    }
+    return json({ code: "NOT_FOUND" }, 404);
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  toast.dismiss();
+  cleanup();
+  globalThis.fetch = originalFetch;
+});
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <PublishPage />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const keepSubtitle = { name: "Keep the store text: Subtitle, en-US" };
+
+describe("publish page of a connected app", () => {
+  test("shows the old and the new text and the way to publish them", async () => {
+    renderPage();
+    expect(
+      await screen.findByText("2 changes in 1 language, not in the store yet."),
+    ).toBeInTheDocument();
+    const texts = screen.getAllByText("New").map((dt) => dt.nextElementSibling?.textContent);
+    expect(texts).toEqual(["Trips: Plan", "Itinerary and packing list"]);
+    expect(screen.getByRole("button", { name: "Publish to App Store" })).toBeEnabled();
+  });
+
+  test("Keep the store text saves the store's text, and the change is gone", async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+
+    expect(await screen.findByText(/^1 change in 1 language/)).toBeInTheDocument();
+    expect(screen.queryByText("Subtitle")).toBeNull();
+    expect(screen.getByText("Name")).toBeInTheDocument();
+    expect(requests.filter((r) => r.method === "PUT")).toEqual([
+      {
+        body: { shortDesc: "Plan trips with friends" },
+        method: "PUT",
+        path: "/api/apps/app-1/listings/en-US",
+      },
+    ]);
+    expect(await screen.findByText("Change removed")).toBeInTheDocument();
+  });
+
+  test("Undo brings the dropped text back", async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+    // Not `user`: the toast captures the pointer, which happy-dom cannot do.
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(await screen.findByText(/^2 changes in 1 language/)).toBeInTheDocument();
+    expect(drafts.shortDesc).toBe("Itinerary and packing list");
+  });
+
+  test("a refused save says why and keeps the change", async () => {
+    putStatus = 500;
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+
+    expect(await screen.findByText("The draft was not saved")).toBeInTheDocument();
+    expect(screen.getByText("Subtitle")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", keepSubtitle)).toBeEnabled());
+  });
+
+  test("throwing the last change out leaves nothing to publish", async () => {
+    drafts = { ...STORE, shortDesc: "Itinerary and packing list" };
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+
+    expect(await screen.findByText("No pending listing changes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All changes published" })).toBeDisabled();
+    expect(await screen.findByText("Change removed")).toBeInTheDocument();
+  });
+
+  test("a change of the version editor leads there", async () => {
+    versionChange = {
+      diffs: [
+        { field: "keywords", newValue: "reise,plan", oldValue: "reise", source: "version" },
+      ],
+      fields: ["keywords"],
+      language: "de-DE",
+    };
+    renderPage();
+    const link = await screen.findByRole("link", { name: "Open the version editor" });
+    expect(link).toHaveAttribute("href", "/apps/app-1/versions/v-1");
+    expect(screen.getByText("3 changes in 2 languages, not in the store yet.")).toBeInTheDocument();
+  });
+
+  test("an older backend without the texts: the names of the fields", async () => {
+    withDiffs = false;
+    renderPage();
+    expect(await screen.findByText("shortDesc, title")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Keep the store text/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Publish to App Store" })).toBeEnabled();
+  });
+});

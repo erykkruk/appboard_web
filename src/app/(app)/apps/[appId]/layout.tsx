@@ -37,6 +37,7 @@ import {
   APP_NAV_SECTIONS,
   appNavItemHref,
   isAppNavItemActive,
+  isPhoneAppPage,
   type NavItem,
   supportsRankTracking,
   VERSION_NAV,
@@ -53,14 +54,9 @@ const STATE_BAR_COLORS: Record<string, string> = {
   PENDING_DEVELOPER_RELEASE: "bg-purple-400",
 };
 
-/** Reading and approving texts works on a phone; an agent's link leads here. */
-const PHONE_PAGES = ["/fixes", "/publish"];
-
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { appId } = useParams<{ appId: string }>();
-  const page = usePathname().slice(`/apps/${appId}`.length);
   return (
-    <MobileGate open={PHONE_PAGES.includes(page)}>
+    <MobileGate open={isPhoneAppPage(usePathname())}>
       <AppWorkspace>{children}</AppWorkspace>
     </MobileGate>
   );

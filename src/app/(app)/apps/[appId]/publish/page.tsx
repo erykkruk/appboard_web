@@ -533,7 +533,7 @@ export default function PublishPage() {
             <Button
               size="lg"
               variant="destructive"
-              className="w-full"
+              className="w-full max-md:h-11"
               disabled={
                 submitForReview.isPending ||
                 (isIos && !data?.version?.isEditable)

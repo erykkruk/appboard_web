@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+
+import type { PublishingDiff } from "@/lib/types";
+
+import { changesByLanguage, TextChanges } from "./text-changes";
+
+afterEach(cleanup);
+
+const diff = (values: Partial<PublishingDiff>): PublishingDiff => ({
+	field: "title",
+	newValue: "Trips: Plan and pack",
+	oldValue: "Trips: Travel Planner",
+	source: "listing",
+	...values,
+});
+
+function renderChanges(
+	fields: PublishingDiff[],
+	props: Partial<ComponentProps<typeof TextChanges>> = {},
+) {
+	const keep = mock(async () => {});
+	render(
+		<TextChanges
+			appId="app-1"
+			disabled={false}
+			keepStoreText={{ isPending: false, isWriting: () => false, keep }}
+			languages={[{ fields, language: "en-US" }]}
+			platform="ios"
+			versionHref="/apps/app-1/versions/v-1"
+			{...props}
+		/>,
+	);
+	return { keep, user: userEvent.setup() };
+}
+
+const keepButton = () => screen.queryByRole("button", { name: /Keep the store text/ });
+
+describe("changesByLanguage", () => {
+	test("puts both kinds of drafts of one language together, in a fixed order", () => {
+		const listing = diff({ field: "keywords" });
+		const version = diff({ field: "description", source: "version" });
+		expect(
+			changesByLanguage([
+				{ diffs: [listing], fields: ["keywords"], language: "pl" },
+				{ diffs: [listing], fields: ["keywords"], language: "en-US" },
+				{ diffs: [version], fields: ["description"], language: "pl" },
+				{ diffs: [], fields: ["title"], language: "de-DE" },
+			]),
+		).toEqual([
+			{ fields: [listing], language: "en-US" },
+			{ fields: [listing, version], language: "pl" },
+		]);
+	});
+
+	test("field names alone are not enough to show texts", () => {
+		expect(changesByLanguage([{ fields: ["title"], language: "pl" }])).toBeNull();
+	});
+});
+
+describe("TextChanges", () => {
+	test("a short text: the old and the new one can each be read whole", () => {
+		renderChanges([diff({})]);
+		expect(screen.getByText("Store").nextElementSibling).toHaveTextContent(
+			"Trips: Travel Planner",
+		);
+		expect(screen.getByText("New").nextElementSibling).toHaveTextContent(
+			"Trips: Plan and pack",
+		);
+		expect(screen.getByText("20/30")).toBeInTheDocument();
+	});
+
+	test("an emptied text says so", () => {
+		renderChanges([diff({ field: "promoText", newValue: "" })]);
+		expect(screen.getByText("New").nextElementSibling).toHaveTextContent("(empty)");
+	});
+
+	test("a long text shows its lines, with the changed ones marked", () => {
+		renderChanges([
+			diff({ field: "fullDesc", newValue: "One\nThree", oldValue: "One\nTwo" }),
+		]);
+		expect(screen.getByText("Three").previousElementSibling).toHaveTextContent("+");
+		expect(screen.getByText("Two").previousElementSibling).toHaveTextContent("-");
+	});
+
+	test("a text over the limit is marked", () => {
+		renderChanges([diff({ newValue: "x".repeat(31) })]);
+		expect(screen.getByText("31/30")).toHaveClass("text-red-500");
+		expect(screen.getByText(/^1 character too long/)).toBeInTheDocument();
+	});
+
+	test("a field without a known limit shows no counter", () => {
+		renderChanges([diff({ field: "somethingNew" })]);
+		expect(screen.queryByText(/^\d+\/\d+$/)).toBeNull();
+	});
+
+	test("fields follow the order of the store's form", () => {
+		renderChanges([
+			diff({ field: "description", source: "version" }),
+			diff({ field: "keywords" }),
+			diff({ field: "title" }),
+		]);
+		const labels = ["Name", "Keyword field", "Description"].map((text) =>
+			screen.getByText(text),
+		);
+		for (const [index, label] of labels.slice(1).entries()) {
+			expect(
+				labels[index].compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+		}
+	});
+
+	test("a listing draft can be thrown out and edited", async () => {
+		const change = diff({});
+		const { keep, user } = renderChanges([change]);
+		await user.click(
+			screen.getByRole("button", { name: "Keep the store text: Name, en-US" }),
+		);
+		expect(keep).toHaveBeenCalledWith("en-US", change);
+		expect(screen.getByRole("link", { name: "Edit Name, en-US" })).toHaveAttribute(
+			"href",
+			"/apps/app-1/text",
+		);
+	});
+
+	test("a draft of the version editor only links there", () => {
+		renderChanges([diff({ source: "version" })]);
+		expect(keepButton()).toBeNull();
+		expect(
+			screen.getByRole("link", { name: "Open the version editor" }),
+		).toHaveAttribute("href", "/apps/app-1/versions/v-1");
+	});
+
+	test("a language that is not in the store has no text to keep", () => {
+		renderChanges([
+			diff({ oldValue: null }),
+			diff({ field: "keywords", newValue: "a,b", oldValue: null }),
+		]);
+		expect(screen.getByText("new language")).toBeInTheDocument();
+		expect(keepButton()).toBeNull();
+	});
+
+	test("nothing can be thrown out while the texts are being published", () => {
+		renderChanges([diff({})], { disabled: true });
+		expect(keepButton()).toBeDisabled();
+	});
+
+	test("each text can be copied when the app has no store connection", async () => {
+		const onCopy = mock(() => {});
+		const { user } = renderChanges([diff({})], { onCopy, platform: "android" });
+		const card = screen.getByText("en-US").closest("[data-slot=card]") as HTMLElement;
+		await user.click(within(card).getByRole("button", { name: "Copy Title, en-US" }));
+		expect(onCopy).toHaveBeenCalledWith("Trips: Plan and pack", "Title");
+	});
+});
