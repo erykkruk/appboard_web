@@ -16,7 +16,7 @@ import {
 	Upload,
 	X,
 } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -489,6 +489,7 @@ function PromoVideoField({
 
 export default function VersionDetailPage() {
 	const params = useParams<{ appId: string; versionId: string }>();
+	const wantedLanguage = useSearchParams().get("language");
 	const detail = useVersionDetail(params.appId, params.versionId);
 	const appData = useApp(params.appId);
 	const capabilities = useCapabilities(params.appId);
@@ -660,12 +661,15 @@ export default function VersionDetailPage() {
 		}
 	}, [detail.data?.copyright]);
 
-	// Auto-select first language
+	// Auto-select the language of the link, else the first one
 	useEffect(() => {
 		if (localizations.length > 0 && !selectedLanguage) {
-			setSelectedLanguage(localizations[0].language);
+			setSelectedLanguage(
+				localizations.find((l) => l.language === wantedLanguage)?.language ??
+					localizations[0].language,
+			);
 		}
-	}, [localizations, selectedLanguage]);
+	}, [localizations, selectedLanguage, wantedLanguage]);
 
 	// Build form data for ALL localizations when data changes
 	useEffect(() => {

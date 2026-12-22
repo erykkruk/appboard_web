@@ -53,6 +53,7 @@ import {
   useSubmitForReview,
   useVersions,
 } from "@/hooks/use-publishing";
+import { overviewEntries, useReadChanges } from "@/hooks/use-read-changes";
 import type { PublishReportItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,7 @@ export default function PublishPage() {
   const appId = routeParams.appId;
   const app = useApp(appId);
   const overview = usePublishingOverview(appId);
-  const publish = usePublish(appId, overview);
+  const publish = usePublish(appId, useReadChanges(overview, overviewEntries));
   const submitForReview = useSubmitForReview(appId);
   const createVersion = useCreateVersion(appId);
   const keepStoreText = useKeepStoreText(appId);
@@ -119,8 +120,6 @@ export default function PublishPage() {
   }
 
   const handlePublish = async () => {
-    // An "Undo" would now write a draft that this publish may not send.
-    toast.dismiss();
     try {
       const result = await publish.mutateAsync(false);
       const report = result.report ?? [];

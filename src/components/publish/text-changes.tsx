@@ -97,12 +97,15 @@ export function TextChanges({
   return (
     <>
       {languages.map(({ fields, language }) => {
-        // Both stores require a title, so a language without one in the store
-        // is not in the store yet and has no text to go back to.
-        const isNew = fields.some((f) => f.field === "title" && !f.oldValue);
         const inVersionEditor = fields
           .filter((f) => f.source === "version")
           .map((f) => listingField(f.field));
+        // Both stores require a title, so a language without one in the store
+        // is not in the store yet and has no text to go back to.
+        // The version editor only has languages of the store.
+        const isNew =
+          inVersionEditor.length === 0 &&
+          fields.some((f) => f.field === "title" && !f.oldValue);
         return (
           <Card key={language} className="max-md:gap-4 max-md:py-4">
             <CardHeader className="max-md:px-4">
@@ -265,7 +268,12 @@ function ChangeRow({
             size="sm"
             aria-label={`Keep the store text: ${which}`}
             disabled={disabled || keepStoreText.isPending}
-            onClick={() => keepStoreText.keep(language, change, which)}
+            onClick={(event) => {
+              // The next row moves under the pointer, so the second half of a
+              // double click would throw out a text nobody chose.
+              if (event.detail > 1) return;
+              keepStoreText.keep(language, change, which);
+            }}
           >
             {keepStoreText.isWriting(language, change.field) ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -279,11 +287,7 @@ function ChangeRow({
           <Button variant="ghost" size="sm" className="max-md:hidden" asChild>
             <Link
               aria-label={inVersionEditor ? undefined : `Edit ${which}`}
-              href={
-                inVersionEditor && versionHref
-                  ? versionHref
-                  : `/apps/${appId}/text?${new URLSearchParams({ language })}`
-              }
+              href={`${(inVersionEditor && versionHref) || `/apps/${appId}/text`}?${new URLSearchParams({ language })}`}
             >
               <Pencil className="h-3.5 w-3.5" />
               {inVersionEditor ? "Open the version editor" : "Edit"}

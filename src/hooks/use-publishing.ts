@@ -1,11 +1,7 @@
 "use client";
 
-import {
-	useMutation,
-	useQuery,
-	useQueryClient,
-	type UseQueryResult,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { api } from "@/lib/api";
 import { storeDisplayType } from "@/lib/screenshot-editor";
@@ -48,29 +44,14 @@ export function usePublishingOverview(appId: string) {
 	});
 }
 
-/** The query behind the changes that are on the screen. */
-export type ShownChanges = Pick<UseQueryResult<unknown>, "data" | "refetch">;
-
-/**
- * Stops a publish when the changes are not the ones on the screen any more: an
- * assistant can save a draft while a person still reads. Data that is the same
- * keeps its identity when it is read again.
- */
-export async function assertStillShown(shown: ShownChanges) {
-	const { data, isError } = await shown.refetch();
-	if (isError) {
-		throw new Error("Could not check for new changes. Try again.");
-	}
-	if (data !== shown.data) {
-		throw new Error("There are new changes. Read them, then try again.");
-	}
-}
-
-export function usePublish(appId: string, shown: ShownChanges) {
+/** `assertRead` comes from `useReadChanges`. */
+export function usePublish(appId: string, assertRead: () => Promise<void>) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: async (submitForReview?: boolean) => {
-			await assertStillShown(shown);
+			await assertRead();
+			// An "Undo" would now write a draft that this publish may not send.
+			toast.dismiss();
 			return api.publishing.publish(appId, submitForReview);
 		},
 		onSuccess: () => {

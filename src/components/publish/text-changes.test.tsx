@@ -112,6 +112,21 @@ describe("TextChanges", () => {
 		expect(screen.getAllByText(/The store gets that one/)).toHaveLength(1);
 	});
 
+	test("a language of the version editor is in the store, even without a name", () => {
+		renderChanges(
+			[diff({ field: "title", newValue: "Reisen", oldValue: "", source: "version" })],
+			{ newLanguageHint: "Add it first" },
+		);
+		expect(screen.queryByText("Add it first")).toBeNull();
+		expect(screen.queryByText("new language")).toBeNull();
+	});
+
+	test("a double click throws out one text", async () => {
+		const { keep } = renderChanges([diff({ field: "title" }), diff({ field: "shortDesc" })]);
+		await userEvent.dblClick(screen.getAllByRole("button", { name: /^Keep the store text/ })[0]);
+		expect(keep).toHaveBeenCalledTimes(1);
+	});
+
 	test("a text over the limit is marked", () => {
 		for (const platform of ["ios", "android"] as const) {
 			renderChanges([diff({ newValue: "x".repeat(31) })], { platform });
@@ -160,7 +175,7 @@ describe("TextChanges", () => {
 		expect(keepButton()).toBeNull();
 		expect(
 			screen.getByRole("link", { name: "Open the version editor" }),
-		).toHaveAttribute("href", "/apps/app-1/versions/v-1");
+		).toHaveAttribute("href", "/apps/app-1/versions/v-1?language=en-US");
 	});
 
 	test("a language that is not in the store has no text to keep", () => {

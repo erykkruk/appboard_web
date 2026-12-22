@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { assertStillShown, type ShownChanges } from "@/hooks/use-publishing";
 import { api } from "@/lib/api";
 import type { ListingDiffField } from "@/lib/types";
 
@@ -118,10 +117,16 @@ export function useKeepStoreText(appId: string) {
 		if (!(await write(language, change.field, change.oldValue))) return;
 		// The dropped text exists nowhere else, and a phone has no text editor
 		// to type it back. So the way back stays longer than a normal message.
-		toast.success(`Change removed: ${label}`, {
+		const id = toast.success(`Change removed: ${label}`, {
 			action: {
 				label: "Undo",
-				onClick: () => write(language, change.field, change.newValue),
+				onClick: async (event) => {
+					// Stays until the text is back, so a failed save can be tried again.
+					event.preventDefault();
+					if (await write(language, change.field, change.newValue)) {
+						toast.dismiss(id);
+					}
+				},
 			},
 			classNames: { actionButton: "max-md:h-11!" },
 			duration: UNDO_MS,
@@ -140,13 +145,18 @@ export function useKeepStoreText(appId: string) {
  * The way out for an app without a store API: after the text is pasted into
  * the store by hand, this closes the drafts and records the change, so the
  * diff empties, History fills, the rank chart gets its marker and the draft
- * reminder stops. `shown` is the query with the changes on the screen.
+ * reminder stops. `assertRead` comes from `useReadChanges`.
  */
-export function useMarkPublished(appId: string, shown: ShownChanges) {
+export function useMarkPublished(
+	appId: string,
+	assertRead: () => Promise<void>,
+) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: async () => {
-			await assertStillShown(shown);
+			await assertRead();
+			// An "Undo" would now bring a text back into a closed list.
+			toast.dismiss();
 			return api.listings.markPublished(appId);
 		},
 		onSuccess: () => {

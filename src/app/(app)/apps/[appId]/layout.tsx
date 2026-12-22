@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useApp } from "@/hooks/use-apps";
-import { useFeatureFilter } from "@/hooks/use-features";
+import { useFeatureFilter, useIsFeatureEnabled } from "@/hooks/use-features";
 import { useCreateVersion, useVersions } from "@/hooks/use-publishing";
 import { isLocalApp } from "@/lib/apps";
 import { api } from "@/lib/api";
@@ -56,11 +56,12 @@ const STATE_BAR_COLORS: Record<string, string> = {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { appId } = useParams<{ appId: string }>();
+  const canPublish = useIsFeatureEnabled("PUBLISHING");
   return (
     // A phone that got lost here finds the page an assistant links to.
     <MobileGate
-      backHref={`/apps/${appId}/publish`}
-      backLabel="Review pending changes"
+      backHref={canPublish ? `/apps/${appId}/publish` : undefined}
+      backLabel={canPublish ? "Review pending changes" : undefined}
       open={isPhoneAppPage(usePathname())}
     >
       <AppWorkspace>{children}</AppWorkspace>

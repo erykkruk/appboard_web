@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast, Toaster } from "sonner";
 
@@ -201,7 +201,7 @@ describe("publish page of a connected app", () => {
     };
     renderPage();
     const link = await screen.findByRole("link", { name: "Open the version editor" });
-    expect(link).toHaveAttribute("href", "/apps/app-1/versions/v-1");
+    expect(link).toHaveAttribute("href", "/apps/app-1/versions/v-1?language=de-DE");
     expect(screen.getByText("3 changes in 2 languages, not in the store yet.")).toBeInTheDocument();
   });
 
@@ -229,6 +229,69 @@ describe("publish page of a connected app", () => {
 
     await user.click(button);
     expect(await screen.findByText("Published to the store")).toBeInTheDocument();
+  });
+
+  test("a new text that appears while another one is thrown out is announced", async () => {
+    let answer = () => {};
+    putAnswer = new Promise((resolve) => {
+      answer = () => resolve();
+    });
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+    drafts.title = "Written by an assistant meanwhile";
+    answer();
+
+    expect(
+      await screen.findByText("There are new changes. Read them first."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Written by an assistant meanwhile")).toBeInTheDocument();
+  });
+
+  test("coming back to the page announces what was written meanwhile", async () => {
+    renderPage();
+    await screen.findByText("Subtitle");
+    expect(screen.queryByText("There are new changes. Read them first.")).toBeNull();
+    drafts.title = "Written by an assistant meanwhile";
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(
+      await screen.findByText("There are new changes. Read them first."),
+    ).toBeInTheDocument();
+  });
+
+  test("Undo stays when its save fails and when a publish is stopped, and goes with a publish", async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(screen.queryByText("Subtitle")).toBeNull());
+
+    putStatus = 500;
+    fireEvent.click(undo);
+    expect(await screen.findByText("The draft was not saved")).toBeInTheDocument();
+    expect(undo.closest("[data-sonner-toast]")).toHaveAttribute("data-removed", "false");
+
+    putStatus = 200;
+    drafts.title = "Written by an assistant meanwhile";
+    const button = screen.getByRole("button", { name: "Publish to App Store" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByText("There are new changes. Read them, then try again.");
+    expect(undo.closest("[data-sonner-toast]")).toHaveAttribute("data-removed", "false");
+
+    await user.click(button);
+    await screen.findByText("Published to the store");
+    await waitFor(() => expect(screen.queryAllByText("Undo").length).toBe(0));
+  });
+
+  test("a list that was published elsewhere is not published again", async () => {
+    const user = renderPage();
+    const button = await screen.findByRole("button", { name: "Publish to App Store" });
+    drafts = { ...STORE };
+    await user.click(button);
+    expect(await screen.findByText("There are no changes left.")).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 
   test("nothing is published while a text is being thrown out", async () => {
@@ -279,7 +342,7 @@ describe("publish page of a connected app", () => {
     renderPage();
     expect(await screen.findByRole("link", { name: "Open the version editor" })).toHaveAttribute(
       "href",
-      "/apps/app-1/versions/v-1",
+      "/apps/app-1/versions/v-1?language=de-DE",
     );
   });
 

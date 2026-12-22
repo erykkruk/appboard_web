@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useListingDiffs } from "@/hooks/use-listing-diffs";
 import { useKeepStoreText, useMarkPublished } from "@/hooks/use-listings";
+import { diffEntries, useReadChanges } from "@/hooks/use-read-changes";
 import type { ListingDiff, Platform } from "@/lib/types";
 
 /** Plain text a person can paste into a store console, field by field. */
@@ -86,7 +87,7 @@ export function PublicPublishView({
   storeType?: string;
 }) {
   const diffs = useListingDiffs(appId);
-  const markPublished = useMarkPublished(appId, diffs);
+  const markPublished = useMarkPublished(appId, useReadChanges(diffs, diffEntries));
   const keepStoreText = useKeepStoreText(appId);
   const list = useMemo(() => diffs.data ?? [], [diffs.data]);
   const changed = list.reduce((n, d) => n + d.fields.length, 0);
@@ -167,9 +168,7 @@ export function PublicPublishView({
               size="sm"
               // The text being thrown out must not count as pasted.
               disabled={markPublished.isPending || keepStoreText.isPending}
-              onClick={() => {
-                // An "Undo" would now bring a text back into a closed list.
-                toast.dismiss();
+              onClick={() =>
                 markPublished.mutate(undefined, {
                   onError: (err) =>
                     toast.error(
@@ -181,8 +180,8 @@ export function PublicPublishView({
                     toast.success(
                       `Marked ${r.published} language${r.published === 1 ? "" : "s"} as live in the store`,
                     ),
-                });
-              }}
+                })
+              }
             >
               <Check className="mr-1.5 h-3.5 w-3.5" />
               I pasted it into the store
