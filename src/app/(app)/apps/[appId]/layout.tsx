@@ -472,6 +472,7 @@ function AppWorkspace({ children }: { children: React.ReactNode }) {
         onComplete={() => {
           queryClient.invalidateQueries({ queryKey: ["apps"] });
           queryClient.invalidateQueries({ queryKey: ["listings", appId] });
+          queryClient.invalidateQueries({ queryKey: ["assets", appId] });
           queryClient.invalidateQueries({ queryKey: ["purchases", appId] });
           queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
         }}

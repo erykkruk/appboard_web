@@ -112,10 +112,18 @@ export function PushPreviewDialog({
     try {
       switch (section) {
         case "listings":
-          // App Store listing content lives in per-version localizations, not
-          // the `listings` table — push those; Google Play uses listings.publish.
+          // App Store drafts live in two places, the listing texts and the
+          // version editor. publish sends both and reports each language.
           if (isIos) {
-            await api.publishing.publishAllLocalizations(appId);
+            const { report = [] } = await api.publishing.publish(appId);
+            const failed = report.filter((item) => item.status === "failed");
+            if (failed.length > 0) {
+              throw new Error(
+                failed
+                  .map((item) => `${item.ref}: ${item.error ?? "not published"}`)
+                  .join("; "),
+              );
+            }
           } else {
             await api.listings.publish(appId);
           }
