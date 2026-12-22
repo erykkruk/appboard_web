@@ -1,5 +1,12 @@
 import { redirect } from "next/navigation";
 
-export default function RegisterPage() {
-	redirect("/login");
+import { loginPath } from "@/lib/login-redirect";
+
+export default async function RegisterPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ next?: string | string[] }>;
+}) {
+	const { next } = await searchParams;
+	redirect(loginPath(next));
 }

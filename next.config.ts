@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${BACKEND_URL}/api/:path*`,
       },
+      // The MCP server. Agents get the panel's address, not the backend's.
+      {
+        source: "/mcp",
+        destination: `${BACKEND_URL}/mcp`,
+      },
       ...(ANALYTICS_ENABLED
         ? [
             {

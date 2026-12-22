@@ -1,3 +1,4 @@
+import { loginPath } from "./login-redirect";
 import type {
 	AgeRating,
 	AgeRatingInput,
@@ -163,7 +164,8 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 		if (res.status === 401 && typeof window !== "undefined") {
 			// Call Better Auth sign-out to clear HttpOnly session cookie
 			await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => {});
-			window.location.href = "/login";
+			const { hash, pathname, search } = window.location;
+			window.location.href = loginPath(pathname + search + hash);
 			throw new ApiError(401, "UNAUTHORIZED");
 		}
 		if (res.status === 423 && typeof window !== "undefined") {
