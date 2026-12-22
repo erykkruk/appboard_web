@@ -7,6 +7,8 @@ import type {
 	AiModel,
 	AiResponse,
 	AiStatus,
+	ApiKey,
+	ApiKeyAccess,
 	App,
 	AppAiPrompt,
 	AppDevice,
@@ -35,6 +37,7 @@ import type {
 	CategoriesData,
 	ConnectStoreData,
 	ConnectStoreResponse,
+	CreatedApiKey,
 	CreateGroupInput,
 	CreatePurchaseInput,
 	CreateSubscriptionInput,
@@ -202,6 +205,20 @@ function toQuery(params: Record<string, string | boolean | undefined>): string {
 }
 
 export const api = {
+	/** Keys for assistants and scripts. All three need a person's session. */
+	apiKeys: {
+		create: (data: { access: ApiKeyAccess; name: string }) =>
+			fetchApi<CreatedApiKey>("/api/auth/api-keys", {
+				body: JSON.stringify(data),
+				method: "POST",
+			}),
+		list: () => fetchApi<ApiKey[]>("/api/auth/api-keys"),
+		revoke: (id: string) =>
+			fetchApi<{ revoked: boolean }>(`/api/auth/api-keys/${id}`, {
+				method: "DELETE",
+			}),
+	},
+
 	bulk: {
 		apply: (body: BulkCopyRequest) =>
 			fetchApi<BulkCopyResult>("/api/apps/bulk-copy", {

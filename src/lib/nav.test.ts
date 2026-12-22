@@ -8,6 +8,7 @@ import {
   appNavItemHref,
   GLOBAL_NAV,
   isAppNavItemActive,
+  isPhoneAppPage,
   isSectionActive,
   type NavItem,
   SETTINGS_NAV,
@@ -53,6 +54,27 @@ describe("nav model", () => {
       ["Tools", ["Write with AI"]],
       ["Settings", ["Settings"]],
     ]);
+  });
+
+  test("publish and fixes open on a phone, every other app page is gated", () => {
+    for (const path of ["/apps/a1/publish", "/apps/a1/fixes", "/apps/a1/publish/"]) {
+      expect(isPhoneAppPage(path)).toBe(true);
+    }
+    for (const path of [
+      "/apps/a1",
+      "/apps/a1/text",
+      "/apps/a1/publish/more",
+      "/apps/publish",
+      "/groups/g1/publish",
+    ]) {
+      expect(isPhoneAppPage(path)).toBe(false);
+    }
+  });
+
+  test("settings lead to the page for AI agents", () => {
+    expect(SETTINGS_NAV.find((item) => item.label === "AI agents")?.href).toBe(
+      "/settings/agents",
+    );
   });
 
   test("the flat app nav is every section's pages in order", () => {

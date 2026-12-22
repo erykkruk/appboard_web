@@ -485,6 +485,27 @@ export interface GenerateListingFieldRequest {
 	platform: string;
 }
 
+/** "drafts" prepares texts and cannot publish, "full" does what a person does here. */
+export type ApiKeyAccess = "drafts" | "full";
+
+export interface ApiKey {
+	/** Missing while the backend is older than this panel: such a key is full. */
+	access?: ApiKeyAccess;
+	createdAt: string;
+	id: string;
+	lastUsedAt: string | null;
+	name: string;
+	/** The first characters of the key, all that can be shown again. */
+	prefix: string;
+	revokedAt: string | null;
+}
+
+export interface CreatedApiKey
+	extends Pick<ApiKey, "access" | "id" | "name" | "prefix"> {
+	/** The whole key. No other answer has it. */
+	token: string;
+}
+
 /** One text that differs from the store. `source` names the draft it sits in. */
 export interface PublishingDiff extends ListingDiffField {
 	/** "version" = the App Store version editor, "listing" = the listing draft. */

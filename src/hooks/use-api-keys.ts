@@ -1,0 +1,38 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "@/lib/api";
+
+const API_KEYS = ["api-keys"];
+
+export function useApiKeys() {
+	return useQuery({
+		queryFn: () => api.apiKeys.list(),
+		queryKey: API_KEYS,
+	});
+}
+
+/**
+ * `data` is the only copy of the whole key. No cache time, so it leaves the
+ * memory of the page with `reset()` or when the page closes.
+ */
+export function useCreateApiKey() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		gcTime: 0,
+		mutationFn: api.apiKeys.create,
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: API_KEYS });
+		},
+	});
+}
+
+export function useRevokeApiKey() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: api.apiKeys.revoke,
+		// Returned, so the dialog stays busy until the key has left the list.
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: API_KEYS }),
+	});
+}

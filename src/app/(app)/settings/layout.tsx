@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   CloudCog,
   CreditCard,
   Lock,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { label: "General", icon: Settings, href: "/settings" },
+  { label: "AI agents", icon: Bot, href: "/settings/agents" },
   { label: "Features", icon: ToggleLeft, href: "/settings/features" },
   { label: "Prompts", icon: MessageSquareText, href: "/settings/prompts" },
   { label: "Monetization", icon: CreditCard, href: "/settings/monetization" },
