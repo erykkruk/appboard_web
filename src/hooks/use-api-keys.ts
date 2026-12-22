@@ -5,11 +5,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 const API_KEYS = ["api-keys"];
+const UNUSED_KEY_POLL_MS = 10_000;
 
 export function useApiKeys() {
 	return useQuery({
 		queryFn: () => api.apiKeys.list(),
 		queryKey: API_KEYS,
+		// The page tells people to look here whether the assistant got through.
+		refetchInterval: ({ state }) =>
+			state.data?.some((key) => !key.lastUsedAt) ? UNUSED_KEY_POLL_MS : false,
 	});
 }
 

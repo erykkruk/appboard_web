@@ -14,6 +14,7 @@ describe("mcpClients", () => {
 	test("Claude Code: the header comes last, it takes every word after it", () => {
 		expect(codes("claude-code")).toEqual([
 			`claude mcp add --transport http --scope user appboard ${URL_} --header "Authorization: Bearer ${KEY}"`,
+			"claude mcp remove --scope user appboard",
 		]);
 	});
 

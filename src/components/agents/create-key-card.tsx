@@ -51,24 +51,23 @@ export function CreateKeyCard({ createKey }: CreateKeyCardProps) {
 	// between would make a key that nobody ever sees.
 	const isSending = useRef(false);
 
-	const handleSubmit = (event: FormEvent) => {
+	const handleSubmit = async (event: FormEvent) => {
 		event.preventDefault();
 		if (isSending.current) return;
 		isSending.current = true;
-		createKey.mutate(
-			{ access, name: name.trim() },
-			{
-				onError: (error) =>
-					toast.error(error.message || "Could not create the key"),
-				onSettled: () => {
-					isSending.current = false;
-				},
-				onSuccess: () => {
-					setName("");
-					setAccess("drafts");
-				},
-			},
-		);
+		try {
+			await createKey.mutateAsync({ access, name: name.trim() });
+			setName("");
+			setAccess("drafts");
+		} catch (error) {
+			toast.error(
+				error instanceof Error && error.message
+					? error.message
+					: "Could not create the key",
+			);
+		} finally {
+			isSending.current = false;
+		}
 	};
 
 	return (

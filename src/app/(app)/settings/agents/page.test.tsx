@@ -183,6 +183,22 @@ describe("creating a key", () => {
 		await waitFor(() => expect(pageText()).not.toContain(TOKEN));
 	});
 
+	test("a page that comes back with Back can make a key again", async () => {
+		const { user } = renderPage();
+		await user.type(screen.getByLabelText("Name"), "My agent");
+		const form = screen.getByLabelText("Name").closest("form") as HTMLFormElement;
+		act(() => {
+			fireEvent.submit(form);
+			window.dispatchEvent(new Event("pagehide"));
+		});
+		const posts = () => requests.filter((r) => r.method === "POST");
+		await waitFor(() => expect(posts()).toHaveLength(1));
+		await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(""));
+
+		await createKey(user);
+		expect(posts()).toHaveLength(2);
+	});
+
 	test("an answer without access is never called limited", async () => {
 		knowsAccess = false;
 		const { user } = renderPage();

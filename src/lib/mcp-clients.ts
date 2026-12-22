@@ -41,7 +41,13 @@ export function mcpClients(url: string, key: string): McpClient[] {
 				{
 					// `--header` takes everything after it, so it has to come last.
 					code: `claude mcp add --transport http --scope user ${SERVER_NAME} ${url} --header "Authorization: ${bearer}"`,
+					copyLabel: "the command",
 					text: "Run this command in a terminal. Then start Claude Code again.",
+				},
+				{
+					code: `claude mcp remove --scope user ${SERVER_NAME}`,
+					copyLabel: "the command that removes the old key",
+					text: "Does it say that appboard already exists? Run this command first, then the one above again.",
 				},
 			],
 		},
@@ -89,7 +95,7 @@ export function mcpClients(url: string, key: string): McpClient[] {
 			steps: [
 				{
 					code: `[mcp_servers.${SERVER_NAME}]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${bearer}" }`,
-					text: "Add this at the end of the file ~/.codex/config.toml. If there is no such file, create it. Then start Codex again.",
+					text: "Add this at the end of the file ~/.codex/config.toml. If there is no such file, create it. If the file already has [mcp_servers.appboard], replace that part. Then start Codex again.",
 				},
 			],
 		},
