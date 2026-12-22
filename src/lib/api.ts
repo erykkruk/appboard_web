@@ -158,6 +158,9 @@ class ApiError extends Error {
 	}
 }
 
+/** Only writes one row, so it is quick or it is lost. */
+const DRAFT_SAVE_TIMEOUT_MS = 30_000;
+
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 	const res = await fetch(`${API_URL}${path}`, {
 		headers: { "Content-Type": "application/json", ...options?.headers },
@@ -814,6 +817,9 @@ export const api = {
 				{
 					body: JSON.stringify(data),
 					method: "PUT",
+					// The text editor sends its saves one after another, so one that
+					// never gets an answer must not hold back the rest.
+					signal: AbortSignal.timeout(DRAFT_SAVE_TIMEOUT_MS),
 				},
 			).then((r) => r.listing),
 		publishCategories: (appId: string) =>

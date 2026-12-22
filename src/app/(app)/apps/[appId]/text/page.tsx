@@ -112,6 +112,10 @@ export default function TextPage() {
     );
   }
 
+  // Fixed from here on: a language that an assistant adds can come first in the
+  // list, and the editor would jump to it.
+  if (!picked && defaultLanguage) setPicked(defaultLanguage);
+
   const addLanguage = async () => {
     const code = newLanguage.trim();
     if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code)) {
@@ -236,7 +240,15 @@ function LanguageEditor({
   const storeForm = toForm(remote);
   const savedRef = useRef(form);
 
-  const send = async (data: Form) => {
+  // A save sends the texts of the moment it starts, not of the one it was
+  // asked for.
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
+
+  const send = async () => {
+    const data = latest.current;
     // Only the fields this platform has, so an iOS PUT never carries a
     // Google Play promo video and vice versa.
     const patch: Partial<Form> = {};
@@ -253,8 +265,8 @@ function LanguageEditor({
 
   // One after another: each save has to know what the one before it reached.
   const running = useRef<Promise<void>>(Promise.resolve());
-  const save = (data: Form) => {
-    running.current = running.current.catch(() => {}).then(() => send(data));
+  const save = () => {
+    running.current = running.current.catch(() => {}).then(send);
     return running.current;
   };
 
@@ -265,7 +277,7 @@ function LanguageEditor({
   const leave = useRef(() => {});
   useEffect(() => {
     leave.current = () => {
-      save(form).catch(() => toast.error("Save failed"));
+      save().catch(() => toast.error("Save failed"));
     };
   });
   useEffect(() => () => leave.current(), []);

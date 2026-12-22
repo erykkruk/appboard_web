@@ -92,6 +92,15 @@ describe("text editor", () => {
     expect(await screen.findByLabelText("Name")).toHaveValue("Trips en-US");
   });
 
+  test("stays in its language when an assistant adds one before it", async () => {
+    const { client } = renderPage();
+    await screen.findByLabelText("Name");
+    rows.push({ ...texts("da", "Rejser"), id: "d-da", isDirty: true, source: "draft" });
+    await client.invalidateQueries();
+    expect(await screen.findByRole("button", { name: /^da/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Trips en-US");
+  });
+
   test("saves only what was typed, so a newer draft of another field stays", async () => {
     const { user } = renderPage();
     const keywords = await screen.findByLabelText("Keyword field");
