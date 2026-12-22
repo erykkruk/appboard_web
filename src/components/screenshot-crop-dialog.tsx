@@ -146,7 +146,10 @@ export function closestTargetSize(
 }
 
 /** "1398 x 2034", with the display it belongs to where a phone has two. */
-function sizeLabel(displayType: string, [w, h]: [number, number]): string {
+export function sizeLabel(
+	displayType: string,
+	[w, h]: [number, number],
+): string {
 	if (displayType !== IPHONE_DUO_DISPLAY) return `${w} x ${h}`;
 	const isOuter = Math.max(w, h) === DUO_OUTER_LONG_SIDE;
 	return `${w} x ${h} (${isOuter ? "outer" : "inner"})`;
@@ -182,30 +185,16 @@ export function ScreenshotCropDialog({
 		[displayType, orientation],
 	);
 
-	// Force react-easy-crop to recalculate crop area after mount
+	const [loadedFile, setLoadedFile] = useState<File | null>(null);
+	const [measureCount, setMeasureCount] = useState(0);
+
+	// The dialog is still growing into place when an image loads, so
+	// react-easy-crop has to measure once more. The chosen size stays as it is.
 	useEffect(() => {
-		if (!file) return;
-		const timer = setTimeout(() => {
-			setSelectedSize((prev) => {
-				const sizes = getSizesForOrientation(displayType, orientation);
-				const current = prev.split("x").map(Number) as [number, number];
-				// Find an alternative size to toggle to, then toggle back
-				const alt = sizes.find(
-					([w, h]) => w !== current[0] || h !== current[1],
-				);
-				if (alt) {
-					// Toggle to alt, then back to force recalc
-					setTimeout(() => setSelectedSize(prev), 0);
-					return `${alt[0]}x${alt[1]}`;
-				}
-				// Only one size available — nudge zoom instead
-				setZoom(1.001);
-				setTimeout(() => setZoom(1), 0);
-				return prev;
-			});
-		}, 100);
+		if (!loadedFile) return;
+		const timer = setTimeout(() => setMeasureCount((n) => n + 1), 200);
 		return () => clearTimeout(timer);
-	}, [file, displayType, orientation]);
+	}, [loadedFile]);
 
 	const targetDims = useMemo(() => {
 		if (!selectedSize) {
@@ -215,7 +204,8 @@ export function ScreenshotCropDialog({
 		return [w, h] as [number, number];
 	}, [selectedSize, availableSizes]);
 
-	const aspect = targetDims[0] / targetDims[1];
+	// A change too small to see is enough to start a new measurement.
+	const aspect = targetDims[0] / targetDims[1] + (measureCount % 2) * 1e-6;
 
 	const imageUrl = useMemo(() => {
 		if (!file) return null;
@@ -235,6 +225,7 @@ export function ScreenshotCropDialog({
 	// The two iPhone Duo displays differ in shape, so start from the one the
 	// file was made for. Other devices keep starting in portrait.
 	const handleMediaLoaded = ({ naturalHeight, naturalWidth }: MediaSize) => {
+		setLoadedFile(file);
 		if (displayType !== IPHONE_DUO_DISPLAY) return;
 		const size = closestTargetSize(displayType, naturalWidth, naturalHeight);
 		if (!size) return;
@@ -388,7 +379,11 @@ export function ScreenshotCropDialog({
 					<Button variant="outline" onClick={handleCancel}>
 						Cancel
 					</Button>
-					<Button onClick={handleConfirm} disabled={!croppedAreaPixels}>
+					{/* Until its own image is loaded, the crop is still the previous file's. */}
+					<Button
+						onClick={handleConfirm}
+						disabled={!croppedAreaPixels || loadedFile !== file}
+					>
 						Continue
 					</Button>
 				</DialogFooter>
