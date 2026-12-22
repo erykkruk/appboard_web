@@ -184,7 +184,8 @@ export function useDeleteAllScreenshots(appId: string, versionId: string) {
 	return useMutation({
 		mutationFn: (screenshotSetId: string) =>
 			api.publishing.deleteAllScreenshots(appId, screenshotSetId),
-		onSuccess: () => {
+		// Some are gone from the store even when a later one was refused.
+		onSettled: () => {
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
 			});

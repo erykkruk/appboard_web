@@ -3,7 +3,9 @@
 import { Loader2, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
+import { toast } from "sonner";
 
+import { sizeLabel } from "@/components/screenshot-crop-dialog";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -212,6 +214,7 @@ export function ScreenshotSplitDialog({
 				targetWidth: targetSize?.w,
 			},
 			{
+				onError: (err) => toast.error(`Upload failed: ${err.message}`),
 				onSuccess: () => {
 					onSuccess();
 					onOpenChange(false);
@@ -332,7 +335,7 @@ export function ScreenshotSplitDialog({
 										value={selectedSize}
 										onValueChange={handleSizeChange}
 									>
-										<SelectTrigger className="w-36">
+										<SelectTrigger className="min-w-36">
 											<SelectValue placeholder="Auto" />
 										</SelectTrigger>
 										<SelectContent>
@@ -343,7 +346,7 @@ export function ScreenshotSplitDialog({
 														key={key}
 														value={key}
 													>
-														{s.width} x {s.height}
+														{sizeLabel(displayType, [s.width, s.height])}
 													</SelectItem>
 												);
 											})}

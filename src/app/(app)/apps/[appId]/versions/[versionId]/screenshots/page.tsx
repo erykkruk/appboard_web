@@ -242,6 +242,7 @@ function VersionScreenshots() {
   const [uploadsInProgress, setUploadsInProgress] = useState(0);
   const [copyTextToo, setCopyTextToo] = useState(false);
   const uploadDisplayTypeRef = useRef(defaultDevice.key);
+  const duoUploadsRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const currentDeviceKey = activeDeviceKey || defaultDevice.key;
   const currentDevice = devices.find((d) => d.key === currentDeviceKey) ?? defaultDevice;
@@ -336,22 +337,31 @@ function VersionScreenshots() {
 
       // Save reorder immediately
       if (screenshotSetId) {
-        reorderScreenshots.mutate({
-          screenshotSetId,
-          screenshotIds: newOrder,
-        });
+        reorderScreenshots.mutate(
+          { screenshotSetId, screenshotIds: newOrder },
+          {
+            onError: (err) =>
+              toast.error(`The order was not saved: ${err.message}`),
+          },
+        );
       }
     },
     [currentScreenshots, screenshotSetId, reorderScreenshots],
   );
 
   const handleDelete = (screenshotId: string) => {
-    deleteScreenshot.mutate(screenshotId);
+    deleteScreenshot.mutate(screenshotId, {
+      onError: (err) =>
+        toast.error(`The screenshot was not deleted: ${err.message}`),
+    });
   };
 
   const handleDeleteAll = () => {
     if (!screenshotSetId) return;
-    deleteAll.mutate(screenshotSetId);
+    deleteAll.mutate(screenshotSetId, {
+      onError: (err) =>
+        toast.error(`Not all screenshots were deleted: ${err.message}`),
+    });
   };
 
   const handleChooseFile = (displayType: string) => {
@@ -401,13 +411,19 @@ function VersionScreenshots() {
 
     // Upload immediately to ASC — use mutateAsync so .finally() fires per-call
     setUploadsInProgress((n) => n + 1);
-    uploadScreenshot
-      .mutateAsync({
+    const send = () =>
+      uploadScreenshot.mutateAsync({
         language: activeLang,
         displayType,
         file,
         crop,
-      })
+      });
+    // Apple gives an iPhone Duo image its place only once it is processed, so
+    // these go one after another to keep the order the user picked.
+    const isDuo = displayType === IPHONE_DUO_DISPLAY;
+    const upload = isDuo ? duoUploadsRef.current.then(send) : send();
+    if (isDuo) duoUploadsRef.current = upload.catch(() => undefined);
+    upload
       .catch((err) => {
         const dimensionError = getScreenshotDimensionError(err);
         const message = dimensionError
@@ -460,9 +476,22 @@ function VersionScreenshots() {
         sourceLanguage: sourceLang,
         targetLanguage: activeLang,
         copyLocalizations: withText,
+        // The iPhone tab copies every device, the iPhone Duo tab its own set.
+        displayType:
+          currentDeviceKey === IPHONE_DUO_DISPLAY ? currentDeviceKey : undefined,
       },
       {
-        onSuccess: ({ copied }) => {
+        onSuccess: ({ copied, results }) => {
+          if (results?.some((result) => result.error)) {
+            toast.error(`Failed to copy from ${sourceLang}`);
+            return;
+          }
+          if (copied === 0 && !withText) {
+            toast.info(
+              `No screenshots copied: ${activeLang} already has screenshots`,
+            );
+            return;
+          }
           toast.success(
             withText
               ? `Copied ${copied} screenshot(s) and the text metadata from ${sourceLang}`
@@ -503,7 +532,9 @@ function VersionScreenshots() {
   const { versionString, state } = detail.data;
   const isUploading = uploadsInProgress > 0;
   const count = currentScreenshots.length;
-  const isListUnavailable = (unavailable.data ?? []).includes(currentDeviceKey);
+  const isListUnavailable =
+    screenshots.isLoadingError ||
+    (unavailable.data ?? []).includes(currentDeviceKey);
   const hasLanguage = !!activeLang;
 
   return (
@@ -695,7 +726,7 @@ function VersionScreenshots() {
                   {isListUnavailable ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-14 text-center text-muted-foreground">
                       <p className="text-sm">
-                        App Store Connect did not return the {device.label}{" "}
+                        The store did not return the {device.label}{" "}
                         screenshots. Any you already have there are not shown.
                       </p>
                       <Button
@@ -888,7 +919,7 @@ function VersionScreenshots() {
                         </Popover>
                       </>
                     )}
-                    {count > 0 && (
+                    {count > 0 && !isListUnavailable && (
                       <>
                         <span className="mx-1">|</span>
                         <button
