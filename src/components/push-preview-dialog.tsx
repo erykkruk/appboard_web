@@ -113,17 +113,21 @@ export function PushPreviewDialog({
       switch (section) {
         case "listings":
           // App Store drafts live in two places, the listing texts and the
-          // version editor. publish sends both and reports each language.
+          // version editor. A version draft carries a copy of every field, so
+          // those go first and the listing texts sent after them stay.
           if (isIos) {
+            const { errors: refused = [] } =
+              await api.publishing.publishAllLocalizations(appId);
             const { report = [] } = await api.publishing.publish(appId);
-            const failed = report.filter((item) => item.status === "failed");
-            if (failed.length > 0) {
-              throw new Error(
-                failed
-                  .map((item) => `${item.ref}: ${item.error ?? "not published"}`)
-                  .join("; "),
+            const failed = report
+              .filter((item) => item.status === "failed")
+              .map(({ error = "not published", ref }) =>
+                // A version editor refusal already starts with its language.
+                error.startsWith(`${ref}: `) ? error : `${ref}: ${error}`,
               );
-            }
+            // A refused version draft is sent, and refused, by both calls.
+            const reasons = new Set([...refused, ...failed]);
+            if (reasons.size > 0) throw new Error([...reasons].join("\n"));
           } else {
             await api.listings.publish(appId);
           }
@@ -159,6 +163,10 @@ export function PushPreviewDialog({
   }, [sectionHasData, statuses, pushSection]);
 
   const resetAndClose = useCallback(() => {
+    // However the dialog is closed, the page behind it shows what was sent.
+    if (Object.values(statuses).some((s) => s === "done" || s === "error")) {
+      onComplete();
+    }
     setStatuses({
       listings: "idle",
       categories: "idle",
@@ -173,12 +181,7 @@ export function PushPreviewDialog({
     });
     setIsPushingAll(false);
     onOpenChange(false);
-  }, [onOpenChange]);
-
-  const handleDone = useCallback(() => {
-    onComplete();
-    resetAndClose();
-  }, [onComplete, resetAndClose]);
+  }, [statuses, onComplete, onOpenChange]);
 
   return (
     <Dialog
@@ -192,7 +195,7 @@ export function PushPreviewDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {isIos ? "Push to App Store" : "Push as Draft"}
@@ -212,7 +215,7 @@ export function PushPreviewDialog({
             <p className="text-xs">Everything is up to date with the store.</p>
           </div>
         ) : (
-          <div className="space-y-3 py-1">
+          <div className="min-w-0 space-y-3 py-1">
             {/* Listings */}
             <Section
               icon={<Globe className="h-4 w-4" />}
@@ -408,7 +411,7 @@ export function PushPreviewDialog({
 
         <DialogFooter>
           {allDone ? (
-            <Button onClick={handleDone}>Done</Button>
+            <Button onClick={resetAndClose}>Done</Button>
           ) : (
             <>
               <Button
@@ -500,7 +503,9 @@ function Section({
         )}
       </div>
       {status === "error" && errorMessage && (
-        <p className="mt-1.5 text-xs text-red-400">{errorMessage}</p>
+        <p className="mt-1.5 whitespace-pre-line break-words text-xs text-red-400">
+          {errorMessage}
+        </p>
       )}
       {children && <div className="mt-1.5">{children}</div>}
     </div>
