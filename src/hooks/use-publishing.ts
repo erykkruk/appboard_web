@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { assertNoDraftSave } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
 import { storeDisplayType } from "@/lib/screenshot-editor";
 
@@ -52,6 +53,7 @@ export function usePublish(appId: string, assertRead: () => Promise<void>) {
 	return useMutation({
 		mutationFn: async (submitForReview?: boolean) => {
 			await assertRead();
+			assertNoDraftSave(queryClient, appId);
 			// An "Undo" would now write a draft that this publish may not send.
 			toast.dismiss();
 			return api.publishing.publish(appId, submitForReview);
@@ -280,6 +282,10 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 		onSuccess: (result) => {
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId],
+			});
+			// Publish may be open already: the last words are saved while leaving.
+			queryClient.invalidateQueries({
+				queryKey: ["publishing", appId, "overview"],
 			});
 			return result;
 		},

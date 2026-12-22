@@ -68,8 +68,24 @@ describe("useReadChanges", () => {
 		await check();
 	});
 
-	test("the list of an earlier visit is no reason for a message", () => {
-		renderCheck(["a"], true).show(["a", "my own edit"]);
+	test("the list of an earlier visit gives no message, but its news has to be read", async () => {
+		const { check, setNext, show } = renderCheck(["a"], true);
+		setNext(["a", "b"]);
+		show(["a", "b"]);
+		expect(info).not.toHaveBeenCalled();
+		await expect(check()).rejects.toThrow("There are new changes: pl.");
+		await wait(1050);
+		await check();
+
+		show(["a", "b", "c"]);
+		expect(info).toHaveBeenCalledTimes(1);
+	});
+
+	test("a check during the first read names only what is new", async () => {
+		const { check, setNext, show } = renderCheck(["a"], true);
+		setNext(["a", "b"]);
+		await expect(check()).rejects.toThrow("There are new changes: pl.");
+		show(["a", "b"]);
 		expect(info).not.toHaveBeenCalled();
 	});
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast, Toaster } from "sonner";
 
@@ -16,6 +16,8 @@ const { PublicPublishView } = await import("./public-publish");
 const STORE = { fullDesc: "Write a note.", title: "Tiny Notes" };
 
 let drafts: Record<string, string>;
+/** Drafts of a language the store does not have. */
+let newLanguage: Record<string, string>;
 let diffsStatus: number;
 /** Set to keep a save waiting. */
 let putAnswer: Promise<void> | null;
@@ -27,6 +29,7 @@ const json = (body: unknown, status = 200) =>
 
 beforeEach(() => {
 	drafts = { fullDesc: "Write a note. Find it later.", title: "Tiny Notes: Lists" };
+	newLanguage = {};
 	diffsStatus = 200;
 	putAnswer = null;
 	requests = [];
@@ -39,15 +42,20 @@ beforeEach(() => {
 			const fields = Object.entries(STORE)
 				.filter(([field, oldValue]) => drafts[field] !== oldValue)
 				.map(([field, oldValue]) => ({ field, newValue: drafts[field], oldValue }));
-			return json(
-				{ diffs: fields.length > 0 ? [{ fields, language: "en-US" }] : [] },
-				diffsStatus,
-			);
+			const added = Object.entries(newLanguage)
+				.filter(([, newValue]) => newValue)
+				.map(([field, newValue]) => ({ field, newValue, oldValue: null }));
+			const diffs = [
+				{ fields, language: "en-US" },
+				{ fields: added, language: "pl" },
+			].filter((d) => d.fields.length > 0);
+			return json({ diffs }, diffsStatus);
 		}
 		if (method === "PUT") {
 			await putAnswer;
-			drafts = { ...drafts, ...body };
-			return json({ listing: drafts });
+			if (path.endsWith("/pl")) newLanguage = { ...newLanguage, ...body };
+			else drafts = { ...drafts, ...body };
+			return json({ listing: body });
 		}
 		if (method === "POST" && path.endsWith("/mark-published")) {
 			drafts = { ...STORE };
@@ -96,6 +104,44 @@ describe("publish page of an app without a store connection", () => {
 		await user.click(screen.getByRole("button", pasted));
 		expect(await screen.findByText(/^Your drafts match the store/)).toBeInTheDocument();
 		expect(posts()).toHaveLength(1);
+	});
+
+	test("a language the store does not have is removed and brought back", async () => {
+		newLanguage = { shortDesc: "Szybkie notatki", title: "Notatki" };
+		const user = renderView();
+		await user.click(await screen.findByRole("button", { name: "Remove this language: pl" }));
+		expect(await screen.findByText("Language removed: pl")).toBeInTheDocument();
+		expect(await screen.findByText(/^2 changes in 1 language/)).toBeInTheDocument();
+		expect(requests.find((r) => r.method === "PUT")).toEqual({
+			body: { shortDesc: "", title: "" },
+			method: "PUT",
+			path: "/api/apps/app-1/listings/pl",
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+		expect(await screen.findByText("Szybkie notatki")).toBeInTheDocument();
+		expect(screen.queryByText(/^There are new changes/)).toBeNull();
+	});
+
+	test("an Undo during the check stops it", async () => {
+		const user = renderView();
+		await user.click(
+			await screen.findByRole("button", { name: "Keep the store text: Title, en-US" }),
+		);
+		const undo = await screen.findByRole("button", { name: "Undo" });
+		await waitFor(() =>
+			expect(screen.getByRole("button", pasted).hasAttribute("disabled")).toBe(false),
+		);
+		// The list is read for the check, and the save starts before it is there.
+		putAnswer = new Promise(() => {});
+		act(() => {
+			fireEvent.click(screen.getByRole("button", pasted));
+			fireEvent.click(undo);
+		});
+		expect(
+			await screen.findByText("A text is still being saved. Try again."),
+		).toBeInTheDocument();
+		expect(posts()).toHaveLength(0);
 	});
 
 	test("nothing is marked as live while a text is being thrown out", async () => {

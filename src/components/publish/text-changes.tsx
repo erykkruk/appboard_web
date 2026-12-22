@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { AlertCircle, Copy, Loader2, Pencil, RotateCcw } from "lucide-react";
-import { useMemo } from "react";
+import {
+  AlertCircle,
+  Copy,
+  Loader2,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
+import { type MouseEvent, useMemo } from "react";
 
 import { InlineDiff } from "@/components/diff/inline-diff";
 import { Badge } from "@/components/ui/badge";
@@ -88,6 +95,14 @@ interface TextChangesProps {
   versionHref?: string;
 }
 
+/**
+ * The next row moves under the pointer, so the second half of a double click
+ * would throw out a text nobody chose.
+ */
+const firstClick = (action: () => void) => (event: MouseEvent) => {
+  if (event.detail < 2) action();
+};
+
 /** Old and new text of every pending change, one card per language. */
 export function TextChanges({
   languages,
@@ -135,6 +150,24 @@ export function TextChanges({
                   {...row}
                 />
               ))}
+              {isNew && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Remove this language: ${language}`}
+                  disabled={row.disabled || row.keepStoreText.isPending}
+                  onClick={firstClick(() =>
+                    row.keepStoreText.removeLanguage(language, fields),
+                  )}
+                >
+                  {row.keepStoreText.isWriting(language, "title") ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  Remove this language
+                </Button>
+              )}
             </CardContent>
           </Card>
         );
@@ -268,12 +301,7 @@ function ChangeRow({
             size="sm"
             aria-label={`Keep the store text: ${which}`}
             disabled={disabled || keepStoreText.isPending}
-            onClick={(event) => {
-              // The next row moves under the pointer, so the second half of a
-              // double click would throw out a text nobody chose.
-              if (event.detail > 1) return;
-              keepStoreText.keep(language, change, which);
-            }}
+            onClick={firstClick(() => keepStoreText.keep(language, change, which))}
           >
             {keepStoreText.isWriting(language, change.field) ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { assertNoDraftSave, draftSaveKey } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
 import type { ListingDiffField } from "@/lib/types";
 
@@ -62,6 +63,7 @@ export function useUpdateListing(appId: string) {
 			language: string;
 			data: UpdateListingData;
 		}) => api.listings.update(appId, language, data),
+		mutationKey: draftSaveKey(appId),
 		onSuccess: () => {
 			// Prefix match: the language list, every per-language read and the
 			// Publish diff all change when one draft is written. A brand-new
@@ -83,20 +85,24 @@ export function useUpdateListing(appId: string) {
 const UNDO_MS = 15_000;
 
 /**
- * Throws one drafted text out: the draft gets the store's text back, so there
- * is nothing left to publish for that field. The endpoint takes no null; an
- * empty text counts as "the store has none".
+ * Throws drafted texts out: the draft gets the store's text back, so there is
+ * nothing left to publish for that field. The endpoint takes no null; an empty
+ * text counts as "the store has none", and a language that the store does not
+ * have is gone when all its texts are empty.
  */
 export function useKeepStoreText(appId: string) {
 	const { isPending, mutateAsync, variables } = useUpdateListing(appId);
 
 	const write = async (
 		language: string,
-		field: string,
-		value: string | null,
+		changes: ListingDiffField[],
+		text: "newValue" | "oldValue",
 	) => {
+		const data = Object.fromEntries(
+			changes.map((change) => [change.field, change[text] ?? ""]),
+		);
 		try {
-			await mutateAsync({ data: { [field]: value ?? "" }, language });
+			await mutateAsync({ data, language });
 			return true;
 		} catch (err) {
 			toast.error(
@@ -108,24 +114,22 @@ export function useKeepStoreText(appId: string) {
 		}
 	};
 
-	/** `label` names the text in the message: two of them can stand there. */
-	const keep = async (
+	/** `message` names what is gone: two of them can stand there. */
+	const throwOut = async (
 		language: string,
-		change: ListingDiffField,
-		label: string,
+		changes: ListingDiffField[],
+		message: string,
 	) => {
-		if (!(await write(language, change.field, change.oldValue))) return;
+		if (!(await write(language, changes, "oldValue"))) return;
 		// The dropped text exists nowhere else, and a phone has no text editor
 		// to type it back. So the way back stays longer than a normal message.
-		const id = toast.success(`Change removed: ${label}`, {
+		const id = toast.success(message, {
 			action: {
 				label: "Undo",
 				onClick: async (event) => {
 					// Stays until the text is back, so a failed save can be tried again.
 					event.preventDefault();
-					if (await write(language, change.field, change.newValue)) {
-						toast.dismiss(id);
-					}
+					if (await write(language, changes, "newValue")) toast.dismiss(id);
 				},
 			},
 			classNames: { actionButton: "max-md:h-11!" },
@@ -137,7 +141,10 @@ export function useKeepStoreText(appId: string) {
 		isPending,
 		isWriting: (language: string, field: string) =>
 			isPending && variables.language === language && field in variables.data,
-		keep,
+		keep: (language: string, change: ListingDiffField, label: string) =>
+			throwOut(language, [change], `Change removed: ${label}`),
+		removeLanguage: (language: string, changes: ListingDiffField[]) =>
+			throwOut(language, changes, `Language removed: ${language}`),
 	};
 }
 
@@ -155,6 +162,7 @@ export function useMarkPublished(
 	return useMutation({
 		mutationFn: async () => {
 			await assertRead();
+			assertNoDraftSave(queryClient, appId);
 			// An "Undo" would now bring a text back into a closed list.
 			toast.dismiss();
 			return api.listings.markPublished(appId);

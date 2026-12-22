@@ -90,7 +90,10 @@ export default function PublishPage() {
   const routeParams = useParams<{ appId: string }>();
   const appId = routeParams.appId;
   const app = useApp(appId);
-  const overview = usePublishingOverview(appId);
+  const overview = usePublishingOverview(
+    // PublicPublishView reads its own list and announces what is new in it.
+    app.data?.store?.connectionMode === "public" ? "" : appId,
+  );
   const publish = usePublish(appId, useReadChanges(overview, overviewEntries));
   const submitForReview = useSubmitForReview(appId);
   const createVersion = useCreateVersion(appId);

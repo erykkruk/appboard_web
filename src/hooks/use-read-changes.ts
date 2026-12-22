@@ -1,6 +1,6 @@
 "use client";
 
-import type { UseQueryResult } from "@tanstack/react-query";
+import type { QueryClient, UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
@@ -34,6 +34,15 @@ function newsText(entries: string[]) {
 	return `There are new changes: ${places.slice(0, MAX_PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
 }
 
+export const draftSaveKey = (appId: string) => ["save-draft", appId];
+
+/** An "Undo" can start while the check runs, and its text is not on the screen yet. */
+export function assertNoDraftSave(queryClient: QueryClient, appId: string) {
+	if (queryClient.isMutating({ mutationKey: draftSaveKey(appId) }) > 0) {
+		throw new Error("A text is still being saved. Try again.");
+	}
+}
+
 /**
  * An assistant can save a draft while a person reads the changes. The page
  * reads its list again by itself, so new changes are announced when they appear.
@@ -52,6 +61,8 @@ export function useReadChanges<T>(
 	/** Everything that was on the screen, so "Undo" is no news. */
 	const known = useRef<Set<string> | null>(null);
 	const latest = useRef<{ at: number; entries: string[] }>({ at: 0, entries: [] });
+	/** The list of an earlier visit can come first. Its update needs no message. */
+	const isFirstRead = useRef(true);
 	const isChecking = useRef(false);
 
 	const addNews = useCallback((entries: string[]) => {
@@ -61,17 +72,18 @@ export function useReadChanges<T>(
 
 	useEffect(() => {
 		if (!data) return;
+		const isSilent = isFirstRead.current || isChecking.current;
+		if (!isFetching) isFirstRead.current = false;
 		const entries = entriesOf(data);
 		const before = known.current;
 		if (!before) {
-			// The list of an earlier visit can come first. Its update is no news.
-			if (!isFetching) known.current = new Set(entries);
+			known.current = new Set(entries);
 			return;
 		}
 		const added = entries.filter((entry) => !before.has(entry));
 		if (added.length === 0) return;
 		addNews(added);
-		if (isChecking.current) return;
+		if (isSilent) return;
 		toast.info(`${newsText(added)} Read them first.`, {
 			duration: NOTICE_MS,
 			id: "new-changes",

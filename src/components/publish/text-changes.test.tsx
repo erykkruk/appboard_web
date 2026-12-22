@@ -22,18 +22,19 @@ function renderChanges(
 	props: Partial<ComponentProps<typeof TextChanges>> = {},
 ) {
 	const keep = mock(async () => {});
+	const removeLanguage = mock(async () => {});
 	render(
 		<TextChanges
 			appId="app-1"
 			disabled={false}
-			keepStoreText={{ isPending: false, isWriting: () => false, keep }}
+			keepStoreText={{ isPending: false, isWriting: () => false, keep, removeLanguage }}
 			languages={[{ fields, language: "en-US" }]}
 			platform="ios"
 			versionHref="/apps/app-1/versions/v-1"
 			{...props}
 		/>,
 	);
-	return { keep, user: userEvent.setup() };
+	return { keep, removeLanguage, user: userEvent.setup() };
 }
 
 const keepButton = () => screen.queryByRole("button", { name: /Keep the store text/ });
@@ -110,6 +111,17 @@ describe("TextChanges", () => {
 		expect(screen.getByText("Description")).toBeInTheDocument();
 		expect(screen.getByText("Description (version editor)")).toBeInTheDocument();
 		expect(screen.getAllByText(/The store gets that one/)).toHaveLength(1);
+	});
+
+	test("a language the store does not have can only be removed as a whole", async () => {
+		const fields = [
+			diff({ newValue: "Voyages", oldValue: null }),
+			diff({ field: "keywords", newValue: "voyage,train", oldValue: null }),
+		];
+		const { removeLanguage, user } = renderChanges(fields);
+		expect(keepButton()).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Remove this language: en-US" }));
+		expect(removeLanguage).toHaveBeenCalledWith("en-US", fields);
 	});
 
 	test("a language of the version editor is in the store, even without a name", () => {
