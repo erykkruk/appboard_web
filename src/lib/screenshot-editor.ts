@@ -305,8 +305,7 @@ export function applyDisplayType(
 	const oldFrame = turnOpenDuo(defaultFrameForDisplayType(from), current);
 	const newFrame = turnOpenDuo(defaultFrameForDisplayType(to), orientation);
 	const follow = <T extends SceneDevice>(device: T): T =>
-		// A photo shows its own phone, whatever the frame says.
-		device.frame === oldFrame && device.style !== "photo"
+		device.frame === oldFrame && !showsPickedPhone(device)
 			? withDefaultLook(withDeviceFrame(device, newFrame), device)
 			: device;
 	return {
@@ -314,6 +313,14 @@ export function applyDisplayType(
 		device: scene.device && follow(scene.device),
 		extraDevices: scene.extraDevices?.map(follow),
 	};
+}
+
+/** A photo, or a 3D model the user picked, shows its own phone whatever the frame says. */
+function showsPickedPhone({ frame, modelId, style }: SceneDevice): boolean {
+	return (
+		style === "photo" ||
+		(style === "3d" && !!modelId && modelId !== defaultModelForFrame(frame))
+	);
 }
 
 /**
@@ -412,10 +419,8 @@ export function createExtraDevice(
 ): SceneExtraDevice {
 	const count = (scene.extraDevices?.length ?? 0) + 1;
 	const primaryStyle = scene.device?.style;
-	const style =
-		primaryStyle === "clay" || primaryStyle === "3d"
-			? primaryStyle
-			: ("realistic" as const);
+	// No style stays no style, so the device can turn 3D along with the main one.
+	const style = primaryStyle === "photo" ? "realistic" : primaryStyle;
 	return {
 		frame: scene.device?.frame ?? "iphone",
 		groundShadow: scene.device?.groundShadow,

@@ -1031,7 +1031,7 @@ function GuestEditor() {
 					<div className="hidden shrink-0 sm:block">
 						<ToolsMenu compact pathname="/editor" />
 					</div>
-					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground 2xl:inline">
+					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground min-[1920px]:inline">
 						Free editor · nothing leaves your browser
 					</span>
 					<Input
@@ -1088,7 +1088,7 @@ function GuestEditor() {
 							))}
 						</SelectContent>
 					</Select>
-					<span className="hidden text-xs text-muted-foreground lg:inline">
+					<span className="hidden text-xs text-muted-foreground min-[1440px]:inline">
 						{panelWidth}×{scene.height}px{panels > 1 ? ` × ${panels}` : ""}
 					</span>
 				</div>

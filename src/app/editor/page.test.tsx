@@ -56,7 +56,7 @@ async function switchToDuoInner() {
 test("another device changes canvas and frame and keeps the guest's work", async () => {
 	await switchToDuoInner();
 
-	expect(screen.getByText("2853×2007px")).toBeInTheDocument();
+	expect(screen.getByText(/^2853.2007px$/)).toBeInTheDocument();
 	await waitFor(() =>
 		expect(storedDraft().displayType).toBe("APP_IPHONE_DUO_INNER"),
 	);
