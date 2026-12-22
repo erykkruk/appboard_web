@@ -419,7 +419,7 @@ export default function PublishPage() {
             languages={texts}
             newLanguageHint={
               isIos
-                ? "The App Store version does not have this language yet, so the store will refuse these texts. Add the language to the version first, under Languages."
+                ? "This app does not have this language in App Store Connect yet, so AppBoard cannot publish these texts. Add the language there first."
                 : undefined
             }
             platform={isIos ? "ios" : "android"}

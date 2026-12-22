@@ -283,6 +283,18 @@ describe("publish page of a connected app", () => {
     );
   });
 
+  test("a language the app does not have says that it cannot be published", async () => {
+    versionChange = {
+      diffs: [{ field: "title", newValue: "Voyages", oldValue: null, source: "listing" }],
+      fields: ["title"],
+      language: "fr-FR",
+    };
+    renderPage();
+    expect(
+      await screen.findByText(/does not have this language in App Store Connect yet/),
+    ).toBeInTheDocument();
+  });
+
   test("an older backend without the texts: the names of the fields", async () => {
     withDiffs = false;
     renderPage();
