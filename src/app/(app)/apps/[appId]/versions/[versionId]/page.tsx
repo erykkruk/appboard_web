@@ -17,7 +17,7 @@ import {
 	X,
 } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -1363,17 +1363,6 @@ export default function VersionDetailPage() {
 		onSave: () => autoSaveListings(),
 		enabled: isEditable && localizations.length > 0,
 	});
-
-	// Publish sends people here and takes them back, and the last words can
-	// still wait for the auto-save when the page closes.
-	const leave = useRef(() => {});
-	useEffect(() => {
-		leave.current = () => {
-			if (!isEditable) return;
-			autoSaveListings().catch(() => toast.error("Save failed"));
-		};
-	});
-	useEffect(() => () => leave.current(), []);
 
 	const copyrightOverLimit = copyrightValue.length > 255;
 
