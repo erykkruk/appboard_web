@@ -13,13 +13,14 @@ afterEach(() => {
 	info.mockClear();
 });
 
-const same = (data: string[]) => data;
+const entriesOf = (data: string[]) => data.map((text) => JSON.stringify(["pl", text]));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `next` is what the backend answers when the list is read again. */
 function renderCheck(data: string[] | undefined, isFetching = false) {
 	let next: string[] | undefined = data;
 	const refetch = (async () => ({ data: next, isError: !next })) as unknown as Query["refetch"];
-	const { rerender, result } = renderHook((query: Query) => useReadChanges(query, same), {
+	const { rerender, result } = renderHook((query: Query) => useReadChanges(query, entriesOf), {
 		initialProps: { data, isFetching, refetch } as Query,
 	});
 	return {
@@ -37,11 +38,23 @@ describe("useReadChanges", () => {
 		expect(info).not.toHaveBeenCalled();
 	});
 
-	test("something new stops once, then it has been on the screen", async () => {
-		const { check, setNext } = renderCheck(["a"]);
+	test("something new stops until it was on the screen for a moment", async () => {
+		const { check, setNext, show } = renderCheck(["a"]);
+		const news = "There are new changes: pl. Read them, then try again.";
 		setNext(["a", "b"]);
-		await expect(check()).rejects.toThrow("There are new changes. Read them, then try again.");
+		await expect(check()).rejects.toThrow(news);
+		show(["a", "b"]);
+		await expect(check()).rejects.toThrow(news);
+		await wait(1050);
 		await check();
+		expect(info).not.toHaveBeenCalled();
+	});
+
+	test("a change that left the screen and came back stops as well", async () => {
+		const { check, setNext, show } = renderCheck(["a", "b"]);
+		show(["a"]);
+		setNext(["a", "b"]);
+		await expect(check()).rejects.toThrow("There are new changes");
 	});
 
 	test("something new in a list that was read again is announced once", async () => {
@@ -51,6 +64,7 @@ describe("useReadChanges", () => {
 		show(["a", "b"]);
 		expect(info).toHaveBeenCalledTimes(1);
 		setNext(["a", "b"]);
+		await wait(1050);
 		await check();
 	});
 
@@ -66,6 +80,20 @@ describe("useReadChanges", () => {
 		setNext(undefined);
 		await expect(check()).rejects.toThrow("Could not check for new changes. Try again.");
 	});
+});
+
+test("the message names the places, but not thirty of them", () => {
+	const all = (data: string[]) => data.map((place) => JSON.stringify([place, "text"]));
+	const { rerender } = renderHook(
+		(data: string[]) => useReadChanges({ data, isFetching: false } as Query, all),
+		{ initialProps: ["en-US"] },
+	);
+	rerender(["en-US", "screenshots", "de-DE"]);
+	rerender(["pl", "cs", "uk", "it", "fr-FR"]);
+	expect(info.mock.calls.map(([text]) => text)).toEqual([
+		"There are new changes: de-DE, screenshots. Read them first.",
+		"There are new changes: cs, fr-FR, it and 2 more. Read them first.",
+	]);
 });
 
 describe("entries", () => {

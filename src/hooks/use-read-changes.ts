@@ -8,14 +8,17 @@ import type { ListingDiff, PublishingOverview } from "@/lib/types";
 
 /** Long enough to be seen by somebody who just came back to the page. */
 const NOTICE_MS = 15_000;
+/** Nobody reads a new text faster. The second half of a double click does not count. */
+const READING_MS = 1000;
+const MAX_PLACES = 3;
 
-/** One entry per change on the screen. A text that differs is another entry. */
+/** One entry per change on the screen: its place first, then what makes it another change. */
 export const overviewEntries = ({ assets, listings }: PublishingOverview) => [
 	...listings.changes.flatMap(({ diffs, fields, language }) =>
 		(diffs ?? fields).map((change) => JSON.stringify([language, change])),
 	),
 	...(assets.count > 0
-		? [JSON.stringify(["assets", assets.added, assets.removed])]
+		? [JSON.stringify(["screenshots", assets.added, assets.removed])]
 		: []),
 ];
 
@@ -24,13 +27,19 @@ export const diffEntries = (diffs: ListingDiff[]) =>
 		fields.map((change) => JSON.stringify([language, change])),
 	);
 
+/** "There are new changes: de-DE, pl." The page can be long. */
+function newsText(entries: string[]) {
+	const places = [...new Set(entries.map((e) => String(JSON.parse(e)[0])))].sort();
+	const more = places.length - MAX_PLACES;
+	return `There are new changes: ${places.slice(0, MAX_PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+}
+
 /**
- * Remembers which changes a person had on the screen, because an assistant can
- * save a draft while they read. The page reads its list again by itself, so
- * new changes are announced when they appear.
+ * An assistant can save a draft while a person reads the changes. The page
+ * reads its list again by itself, so new changes are announced when they appear.
  *
  * Returns the check to run before anything goes out: it reads the list once
- * more and throws when a change in it was never on the screen.
+ * more and throws when a change in it is not on the screen, or only just came.
  */
 export function useReadChanges<T>(
 	{
@@ -40,29 +49,39 @@ export function useReadChanges<T>(
 	}: Pick<UseQueryResult<T>, "data" | "isFetching" | "refetch">,
 	entriesOf: (data: T) => string[],
 ) {
-	const read = useRef<Set<string> | null>(null);
+	/** Everything that was on the screen, so "Undo" is no news. */
+	const known = useRef<Set<string> | null>(null);
+	const latest = useRef<{ at: number; entries: string[] }>({ at: 0, entries: [] });
 	const isChecking = useRef(false);
+
+	const addNews = useCallback((entries: string[]) => {
+		latest.current = { at: Date.now(), entries };
+		known.current = new Set([...(known.current ?? []), ...entries]);
+	}, []);
 
 	useEffect(() => {
 		if (!data) return;
 		const entries = entriesOf(data);
-		if (!read.current) {
+		const before = known.current;
+		if (!before) {
 			// The list of an earlier visit can come first. Its update is no news.
-			if (!isFetching) read.current = new Set(entries);
+			if (!isFetching) known.current = new Set(entries);
 			return;
 		}
-		const known = read.current;
-		if (entries.every((entry) => known.has(entry))) return;
-		read.current = new Set([...known, ...entries]);
+		const added = entries.filter((entry) => !before.has(entry));
+		if (added.length === 0) return;
+		addNews(added);
 		if (isChecking.current) return;
-		toast.info("There are new changes. Read them first.", {
+		toast.info(`${newsText(added)} Read them first.`, {
 			duration: NOTICE_MS,
 			id: "new-changes",
 		});
-	}, [data, entriesOf, isFetching]);
+	}, [addNews, data, entriesOf, isFetching]);
 
 	return useCallback(async () => {
-		const known = read.current ?? new Set(data ? entriesOf(data) : []);
+		const onScreen = new Set(data ? entriesOf(data) : []);
+		const { at, entries: justCame } = latest.current;
+		const hadTimeToRead = Date.now() - at > READING_MS;
 		isChecking.current = true;
 		try {
 			const now = await refetch();
@@ -71,12 +90,14 @@ export function useReadChanges<T>(
 			}
 			const entries = entriesOf(now.data);
 			if (entries.length === 0) throw new Error("There are no changes left.");
-			read.current = new Set([...known, ...entries]);
-			if (entries.some((entry) => !known.has(entry))) {
-				throw new Error("There are new changes. Read them, then try again.");
+			const added = entries.filter((entry) => !onScreen.has(entry));
+			if (added.length > 0) addNews(added);
+			const unread = added.length > 0 || hadTimeToRead ? added : justCame;
+			if (unread.length > 0) {
+				throw new Error(`${newsText(unread)} Read them, then try again.`);
 			}
 		} finally {
 			isChecking.current = false;
 		}
-	}, [data, entriesOf, refetch]);
+	}, [addNews, data, entriesOf, refetch]);
 }

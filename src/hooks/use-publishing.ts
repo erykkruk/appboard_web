@@ -41,6 +41,8 @@ export function usePublishingOverview(appId: string) {
 		enabled: !!appId,
 		queryFn: () => api.publishing.overview(appId),
 		queryKey: ["publishing", appId, "overview"],
+		// The version editor writes drafts without telling this query.
+		refetchOnMount: "always",
 	});
 }
 

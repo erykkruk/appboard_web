@@ -118,10 +118,16 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function renderPage() {
-  const client = new QueryClient({
-    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+const newClient = () =>
+  new QueryClient({
+    // The time the app keeps an answer: see providers.tsx.
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false, staleTime: 30_000 } },
   });
+
+/** A new text counts as read after a second. */
+const timeToRead = () => new Promise((resolve) => setTimeout(resolve, 1050));
+
+function renderPage(client = newClient()) {
   render(
     <QueryClientProvider client={client}>
       <PublishPage />
@@ -178,7 +184,7 @@ describe("publish page of a connected app", () => {
 
     expect(await screen.findByText("The draft was not saved")).toBeInTheDocument();
     expect(screen.getByText("Subtitle")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", keepSubtitle)).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", keepSubtitle).hasAttribute("disabled")).toBe(false));
   });
 
   test("throwing the last change out leaves nothing to publish", async () => {
@@ -222,13 +228,43 @@ describe("publish page of a connected app", () => {
     await user.click(button);
 
     expect(
-      await screen.findByText("There are new changes. Read them, then try again."),
+      await screen.findByText("There are new changes: en-US. Read them, then try again."),
     ).toBeInTheDocument();
     expect(screen.getByText("Written by an assistant meanwhile")).toBeInTheDocument();
+    // The second half of a double click is no answer to the message.
+    await user.click(button);
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
     expect(requests.some((r) => r.method === "POST")).toBe(false);
 
+    await timeToRead();
     await user.click(button);
     expect(await screen.findByText("Published to the store")).toBeInTheDocument();
+  });
+
+  test("a text that was thrown out and written again stops the publish", async () => {
+    const user = renderPage();
+    const thrownOut = drafts.shortDesc;
+    await user.click(await screen.findByRole("button", keepSubtitle));
+    await waitFor(() => expect(screen.queryAllByText("Subtitle").length).toBe(0));
+    drafts.shortDesc = thrownOut;
+    await user.click(screen.getByRole("button", { name: "Publish to App Store" }));
+
+    expect(
+      await screen.findByText("There are new changes: en-US. Read them, then try again."),
+    ).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
+
+  test("an edit from another page is there after coming back", async () => {
+    const client = newClient();
+    client.setQueryData(["publishing", "app-1", "overview"], {
+      ...overview(),
+      hasPendingChanges: false,
+      listings: { changes: [], count: 0 },
+    });
+    renderPage(client);
+    expect(await screen.findByText("Subtitle")).toBeInTheDocument();
+    expect(screen.queryByText(/^There are new changes/)).toBeNull();
   });
 
   test("a new text that appears while another one is thrown out is announced", async () => {
@@ -242,22 +278,23 @@ describe("publish page of a connected app", () => {
     answer();
 
     expect(
-      await screen.findByText("There are new changes. Read them first."),
+      await screen.findByText("There are new changes: en-US. Read them first."),
     ).toBeInTheDocument();
     expect(screen.getByText("Written by an assistant meanwhile")).toBeInTheDocument();
   });
 
   test("coming back to the page announces what was written meanwhile", async () => {
-    renderPage();
+    // As after half a minute somewhere else.
+    renderPage(new QueryClient());
     await screen.findByText("Subtitle");
-    expect(screen.queryByText("There are new changes. Read them first.")).toBeNull();
+    expect(screen.queryByText("There are new changes: en-US. Read them first.")).toBeNull();
     drafts.title = "Written by an assistant meanwhile";
     act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
     expect(
-      await screen.findByText("There are new changes. Read them first."),
+      await screen.findByText("There are new changes: en-US. Read them first."),
     ).toBeInTheDocument();
   });
 
@@ -265,7 +302,7 @@ describe("publish page of a connected app", () => {
     const user = renderPage();
     await user.click(await screen.findByRole("button", keepSubtitle));
     const undo = await screen.findByRole("button", { name: "Undo" });
-    await waitFor(() => expect(screen.queryByText("Subtitle")).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText("Subtitle").length).toBe(0));
 
     putStatus = 500;
     fireEvent.click(undo);
@@ -275,11 +312,12 @@ describe("publish page of a connected app", () => {
     putStatus = 200;
     drafts.title = "Written by an assistant meanwhile";
     const button = screen.getByRole("button", { name: "Publish to App Store" });
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
     await user.click(button);
-    await screen.findByText("There are new changes. Read them, then try again.");
+    await screen.findByText("There are new changes: en-US. Read them, then try again.");
     expect(undo.closest("[data-sonner-toast]")).toHaveAttribute("data-removed", "false");
 
+    await timeToRead();
     await user.click(button);
     await screen.findByText("Published to the store");
     await waitFor(() => expect(screen.queryAllByText("Undo").length).toBe(0));
@@ -304,7 +342,7 @@ describe("publish page of a connected app", () => {
     const button = screen.getByRole("button", { name: "Publish to App Store" });
     expect(button).toBeDisabled();
     answer();
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
   });
 
   test("a reload that fails keeps the list on the screen", async () => {

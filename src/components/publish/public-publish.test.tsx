@@ -109,7 +109,7 @@ describe("publish page of an app without a store connection", () => {
 		);
 		expect(screen.getByRole("button", pasted)).toBeDisabled();
 		answer();
-		await waitFor(() => expect(screen.getByRole("button", pasted)).toBeEnabled());
+		await waitFor(() => expect(screen.getByRole("button", pasted).hasAttribute("disabled")).toBe(false));
 	});
 
 	test("a text that nobody has read is shown first", async () => {
@@ -118,7 +118,7 @@ describe("publish page of an app without a store connection", () => {
 		drafts.title = "Written by an assistant meanwhile";
 		await user.click(button);
 		expect(
-			await screen.findByText("There are new changes. Read them, then try again."),
+			await screen.findByText("There are new changes: en-US. Read them, then try again."),
 		).toBeInTheDocument();
 		expect(screen.getAllByText("New")[0].nextElementSibling).toHaveTextContent(
 			"Written by an assistant meanwhile",
