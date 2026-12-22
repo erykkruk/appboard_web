@@ -110,6 +110,13 @@ describe("safeNextPath", () => {
 		expect(safeNextPath(value)).toBe("/dashboard");
 	});
 
+	test.each(["/demo", "/demo?x=1", "/fresh", "/Fresh/"])(
+		"a page that signs in to another account: %p",
+		(value) => {
+			expect(safeNextPath(value)).toBe("/dashboard");
+		},
+	);
+
 	test("cleans what a browser would clean", () => {
 		expect(safeNextPath("/settings/\nagents")).toBe("/settings/agents");
 		expect(safeNextPath("/apps/a1/../a2/text")).toBe("/apps/a2/text");

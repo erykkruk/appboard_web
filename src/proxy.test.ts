@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 
 import { proxy } from "@/proxy";
+import nextConfig from "../next.config";
 
 const PANEL = "https://app.example";
 
@@ -31,6 +32,14 @@ describe("proxy", () => {
 	test("the MCP address reaches the backend without a session", () => {
 		expect(open("/mcp").passed).toBe(true);
 		expect(open("/mcp/").passed).toBe(true);
+	});
+
+	test("the MCP address is passed on to the backend", async () => {
+		const rewrites = await nextConfig.rewrites?.();
+		expect(rewrites).toContainEqual({
+			destination: expect.stringMatching(/^https?:\/\/.+\/mcp$/),
+			source: "/mcp",
+		});
 	});
 
 	test("sign-in pages open with and without a session", () => {

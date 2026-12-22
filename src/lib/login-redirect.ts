@@ -9,8 +9,19 @@ const DEFAULT_PATH = "/dashboard";
 /** Only makes a path parseable. A value that names another host leaves it. */
 const BASE = "https://panel.invalid";
 
-/** Sign-in itself, and addresses that are passed on to another server. */
-const NOT_A_PAGE = ["/api", "/ingest", "/login", "/mcp", "/register"];
+/**
+ * Sign-in itself, pages that sign in to another account by themselves, and
+ * addresses that are passed on to another server.
+ */
+const NOT_A_PAGE = [
+	"/api",
+	"/demo",
+	"/fresh",
+	"/ingest",
+	"/login",
+	"/mcp",
+	"/register",
+];
 
 type NextParam = string | string[] | null | undefined;
 
