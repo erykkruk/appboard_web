@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.32.0",
+    serverVersion: "0.32.0",
+    date: "2026-12-22",
+    changes: [
+      "New page Settings > AI agents: connect an assistant such as Claude, Codex, Grok Build or VS Code to AppBoard. Create a key, copy the text for your assistant and ask it to improve your store texts",
+      "You choose what a key may do. With Drafts only (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With Full access it can do everything you can do here. You can revoke a key at any time",
+      "Publish shows the text in the store and your new text for every pending change, also for apps with a store connection. Keep the store text throws one change out, and Undo brings it back. A text that is too long for the store is marked",
+      "Publish and Fixes open on a phone, so you can read and approve changes there",
+      "A link to a page in AppBoard opens that page after you sign in, not the dashboard",
+    ],
+  },
+  {
     version: "0.31.0",
     serverVersion: "0.31.0",
     date: "2026-12-22",

@@ -209,6 +209,14 @@ Listing change history with rollback — git-log style.
 - **Sizes live in three places** that must agree: `REQUIRED_SIZES` (backend `publishing.service.ts`), `TARGET_SIZES` (`screenshot-crop-dialog.tsx`) and `DISPLAY_TYPE_TARGETS` (`screenshot-editor.ts`, first size of each type).
 - `useUnavailableDisplayTypes` = types the store did not answer for. Show "unknown", never "0 of 10".
 
+## AI agents (0.32.0)
+
+- **Key page** `/settings/agents` (`src/components/agents/`, `use-api-keys.ts`): create a key (`drafts` preselected, or `full`), copy the text for a client, revoke. Three rules for the key itself: it lives only in the data of the create mutation (`gcTime: 0`, `reset()` hides it), never in storage, an address or an event; every box that can show it has the class `ph-no-capture`; no `access` in the answer (older backend) means full access, and the page says so.
+- **Client texts** are pure functions in `src/lib/mcp-clients.ts`. The address is the origin of this panel plus `/mcp`, which `next.config.ts` rewrites to the backend and `src/proxy.ts` lets through without a cookie. The formats belong to the clients and change: read their documentation before editing one. In Claude Code `--header` takes every word after it, so it stays last.
+- **`next`**: a link into the panel survives sign-in as `/login?next=`. `src/lib/login-redirect.ts` is the only place that reads or writes it (`safeNextPath`, `loginPath`, `socialCallbackUrl`): the value comes from whoever made the link, so never pass it to a router or a redirect without `safeNextPath`.
+- **Publish is the approval page.** A `drafts` key cannot publish; it hands over `/apps/:appId/publish`. `TextChanges` (`src/components/publish/text-changes.tsx`) shows store text and new text for connected and link-imported apps. The texts come from `listings.changes[].diffs` of the publishing overview; without `diffs` (older backend) the page lists the field names. `source: "listing"` can be thrown out with `useKeepStoreText`, `source: "version"` links to the version editor.
+- **Phones**: `isPhoneAppPage` (`src/lib/nav.ts`) lists the app pages that open below `md` (`/publish`, `/fixes`). For them `MobileGate` is `open`, the global bar and the app bar step aside, and the app layout shows one small header. Buttons there are at least 44 px high.
+
 ## Naming Conventions
 
 | Context | Convention | Example |
