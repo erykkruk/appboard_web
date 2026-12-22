@@ -12,8 +12,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-22",
     changes: [
       "New page Settings > AI agents: connect an assistant such as Claude, Codex, Grok Build or VS Code to AppBoard. Create a key, copy the text for your assistant and ask it to improve your store texts",
-      "You choose what a key may do. With Drafts only (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With Full access it can do everything you can do here. You can revoke a key at any time",
-      "Publish shows the text in the store and your new text for every pending change, also for apps with a store connection. Keep the store text throws one change out, and Undo brings it back. A text that is too long for the store is marked",
+      "You choose what a key may do. With 'Drafts only' (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With 'Full access' it can do everything you can do here. You can revoke a key at any time",
+      "Publish shows the text in the store and your new text for every pending change, also for apps with a store connection. 'Keep the store text' throws one change out, and 'Undo' in the message brings it back. A text that is too long for the store is marked",
+      "If the texts change while you read them on Publish, for example because an assistant saves another draft, AppBoard shows the new ones and asks you to read them before anything goes to the store",
+      "Text & keywords saves only the fields you changed. A draft that an assistant saved in the meantime stays",
+      "Google Play titles are checked against 30 characters, the limit of Google Play",
       "Publish and Fixes open on a phone, so you can read and approve changes there",
       "A link to a page in AppBoard opens that page after you sign in, not the dashboard",
     ],
