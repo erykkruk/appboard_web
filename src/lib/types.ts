@@ -485,10 +485,21 @@ export interface GenerateListingFieldRequest {
 	platform: string;
 }
 
+/** One text that differs from the store. `source` names the draft it sits in. */
+export interface PublishingDiff extends ListingDiffField {
+	/** "version" = the App Store version editor, "listing" = the listing draft. */
+	source: "listing" | "version";
+}
+
 export interface PublishingOverview {
 	listings: {
 		count: number;
-		changes: { language: string; fields: string[] }[];
+		changes: {
+			/** Missing while the backend is older than this panel. */
+			diffs?: PublishingDiff[];
+			fields: string[];
+			language: string;
+		}[];
 	};
 	assets: {
 		count: number;

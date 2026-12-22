@@ -42,14 +42,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PublishReport } from "@/components/publishing/publish-report";
 import { FlowSteps } from "@/components/flow-steps";
 import { PublicPublishView } from "@/components/publish/public-publish";
+import { changesByLanguage, TextChanges } from "@/components/publish/text-changes";
 import { useApp } from "@/hooks/use-apps";
+import { useKeepStoreText } from "@/hooks/use-listings";
 import {
   useCreateVersion,
   usePublish,
   usePublishingOverview,
   useSubmitForReview,
+  useVersions,
 } from "@/hooks/use-publishing";
 import type { PublishReportItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const VERSION_STATE_LABELS: Record<
   string,
@@ -88,6 +92,12 @@ export default function PublishPage() {
   const publish = usePublish(appId);
   const submitForReview = useSubmitForReview(appId);
   const createVersion = useCreateVersion(appId);
+  const keepStoreText = useKeepStoreText(appId);
+  const changes = overview.data?.listings.changes ?? [];
+  const versions = useVersions(
+    appId,
+    changes.some((c) => c.diffs?.some((d) => d.source === "version")),
+  );
   const [showReviewDialog, setShowReviewDialog] = useState(false);
   const [newVersionString, setNewVersionString] = useState("");
   const [publishReport, setPublishReport] = useState<PublishReportItem[]>([]);
@@ -176,7 +186,7 @@ export default function PublishPage() {
     }
   };
 
-  if (overview.isLoading) {
+  if (app.isLoading || overview.isLoading) {
     return (
       <div className="space-y-4 p-6">
         <Skeleton className="h-24 w-full rounded-xl" />
@@ -197,14 +207,20 @@ export default function PublishPage() {
   }
 
   const data = overview.data;
+  const texts = changesByLanguage(changes);
+  const textCount = texts?.reduce((n, t) => n + t.fields.length, 0) ?? 0;
+  const version = versions.data?.find((v) => v.isEditable) ?? versions.data?.[0];
   const storeName = isIos ? "App Store" : "Google Play";
   const gpConsoleUrl = getGpConsolePublishingUrl(app.data?.externalId);
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-6">
-      <FlowSteps current="publish" />
+    <div className="mx-auto w-full max-w-6xl p-6 max-md:p-4">
+      <div className="max-md:hidden">
+        <FlowSteps current="publish" />
+      </div>
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+        {/* On a phone the changes come first; the Play card only explains. */}
+        <div className={cn("space-y-6", !isIos && "max-md:order-last")}>
       {/* Managed Publishing — Google Play only */}
       {!isIos && (
         <Card>
@@ -391,20 +407,41 @@ export default function PublishPage() {
 
         <div className="space-y-6">
       {/* Pending Listing Changes */}
+      {texts && textCount > 0 ? (
+        <>
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold text-base">
+              <FileText className="h-4 w-4" />
+              Pending Listing Changes
+            </h2>
+            <p className="mt-1 text-muted-foreground text-sm">
+              {textCount} change{textCount === 1 ? "" : "s"} in {texts.length}{" "}
+              language{texts.length === 1 ? "" : "s"}, not in the store yet.
+            </p>
+          </div>
+          <TextChanges
+            appId={appId}
+            disabled={publish.isPending}
+            keepStoreText={keepStoreText}
+            languages={texts}
+            platform={isIos ? "ios" : "android"}
+            versionHref={version && `/apps/${appId}/versions/${version.id}`}
+          />
+        </>
+      ) : (
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-4 w-4" />
             Pending Listing Changes
-            {data?.listings.count ? (
-              <Badge variant="secondary">{data.listings.count}</Badge>
-            ) : null}
+            {!texts && <Badge variant="secondary">{changes.length}</Badge>}
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {data?.listings.changes.length ? (
+          {/* A backend older than this panel sends the field names only. */}
+          {!texts ? (
             <ul className="space-y-2">
-              {data.listings.changes.map((change) => (
+              {changes.map((change) => (
                 <li
                   key={change.language}
                   className="flex items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2"
@@ -425,6 +462,7 @@ export default function PublishPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Pending Asset Changes */}
       <Card>
@@ -467,6 +505,8 @@ export default function PublishPage() {
           disabled={
             !data?.hasPendingChanges ||
             publish.isPending ||
+            // The text being thrown out must not go to the store meanwhile.
+            keepStoreText.isPending ||
             (isIos && !data?.version?.isEditable)
           }
           className="w-full"
@@ -553,10 +593,10 @@ export default function PublishPage() {
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel className="max-md:h-11">Cancel</AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleSubmitForReview}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90 max-md:h-11"
               >
                 {isIos ? "Yes, Submit for Review" : "Yes, Send for Review"}
               </AlertDialogAction>

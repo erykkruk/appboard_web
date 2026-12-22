@@ -92,7 +92,7 @@ export function TopNav() {
 
   return (
     <header className="sticky top-0 z-40 shrink-0 border-border border-b bg-background">
-      <div className="flex h-14 items-center gap-3 px-4">
+      <div className="flex h-14 items-center gap-3 overflow-x-auto px-4">
         <Link href="/dashboard" className="font-bold text-sm tracking-tight">
           AppBoard
         </Link>
