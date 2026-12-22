@@ -236,6 +236,10 @@ export function applyOrientation(
 			...scene.device,
 			frame: turnOpenDuo(scene.device.frame, orientation),
 		},
+		extraDevices: scene.extraDevices?.map((device) => ({
+			...device,
+			frame: turnOpenDuo(device.frame, orientation),
+		})),
 		height: targetHeight,
 		width: targetWidth * getPanelCount(scene),
 	};
@@ -287,8 +291,8 @@ function defaultOrientation(displayType: string): SceneOrientation {
 
 /**
  * Move a scene to the canvas of another display type, keeping its panels.
- * Orientation and device change along only while they are still the defaults of
- * the old display type: what the user picked stays.
+ * Orientation and devices change along only while they are still the defaults
+ * of the old display type: what the user picked stays.
  */
 export function applyDisplayType(
 	scene: SceneData,
@@ -298,16 +302,33 @@ export function applyDisplayType(
 	const current = getSceneOrientation(scene);
 	const orientation =
 		current === defaultOrientation(from) ? defaultOrientation(to) : current;
-	const device =
-		scene.device?.frame ===
-		turnOpenDuo(defaultFrameForDisplayType(from), current)
-			? withDeviceFrame(scene.device, defaultFrameForDisplayType(to))
-			: scene.device;
-	return applyOrientation(
-		applyPanelCount({ ...scene, device }, to, getPanelCount(scene)),
-		to,
-		orientation,
-	);
+	const oldFrame = turnOpenDuo(defaultFrameForDisplayType(from), current);
+	const newFrame = turnOpenDuo(defaultFrameForDisplayType(to), orientation);
+	const follow = <T extends SceneDevice>(device: T): T =>
+		// A photo shows its own phone, whatever the frame says.
+		device.frame === oldFrame && device.style !== "photo"
+			? withDefaultLook(withDeviceFrame(device, newFrame), device)
+			: device;
+	return {
+		...applyOrientation(scene, to, orientation),
+		device: scene.device && follow(scene.device),
+		extraDevices: scene.extraDevices?.map(follow),
+	};
+}
+
+/**
+ * New scenes are 3D where a model exists and have no style elsewhere. Keeping
+ * it that way brings 3D back on the next display type that has a model, while
+ * a style the user picked is always set and stays.
+ */
+function withDefaultLook<T extends SceneDevice>(next: T, before: T): T {
+	if (before.style === "3d" && next.style !== "3d") {
+		return { ...next, style: undefined };
+	}
+	const modelId = defaultModelForFrame(next.frame);
+	return !before.style && !defaultModelForFrame(before.frame) && modelId
+		? { ...next, modelId, style: "3d" }
+		: next;
 }
 
 /**

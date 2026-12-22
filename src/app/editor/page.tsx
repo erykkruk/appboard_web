@@ -195,20 +195,26 @@ function GuestEditor() {
 		() => (typeof window === "undefined" ? null : loadDraft()),
 		[],
 	);
-	const [displayType, setDisplayType] = useState(
-		draft?.displayType ?? "APP_IPHONE_67",
-	);
 	const [sceneName, setSceneName] = useState(draft?.name ?? "My screenshot");
 	const [language, setLanguage] = useState(
 		draft?.language ?? DEFAULT_LANGUAGE,
 	);
-	// Other language variants (the ACTIVE one lives in the undo history).
-	const [variants, setVariants] = useState<Record<string, SceneData>>(
-		() => draft?.scenes ?? {},
-	);
-	const [scene, setScene, history] = useSceneHistory<SceneData>(
-		() =>
+	// `variants` holds the other languages, `scene` the open one. A device change
+	// moves them all, so one undo step takes them and the selector back together.
+	const [{ displayType, scene, variants }, setDoc, history] = useSceneHistory<{
+		displayType: string;
+		scene: SceneData;
+		variants: Record<string, SceneData>;
+	}>(() => ({
+		displayType: draft?.displayType ?? "APP_IPHONE_67",
+		scene:
 			draft?.scenes?.[draft.language] ?? createDefaultScene("APP_IPHONE_67"),
+		variants: draft?.scenes ?? {},
+	}));
+	const setScene = useCallback(
+		(update: (prev: SceneData) => SceneData) =>
+			setDoc((prev) => ({ ...prev, scene: update(prev.scene) })),
+		[setDoc],
 	);
 	const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
 		"__device",
@@ -272,14 +278,17 @@ function GuestEditor() {
 	const switchLanguage = useCallback(
 		(next: string) => {
 			if (next === language) return;
-			setVariants((prev) => ({ ...prev, [language]: scene }));
-			const target =
-				variants[next] ?? (JSON.parse(JSON.stringify(scene)) as SceneData);
 			setLanguage(next);
-			setScene(() => target);
+			setDoc((prev) => ({
+				...prev,
+				scene:
+					prev.variants[next] ??
+					(JSON.parse(JSON.stringify(prev.scene)) as SceneData),
+				variants: { ...prev.variants, [language]: prev.scene },
+			}));
 			history.reset();
 		},
-		[language, scene, variants, setScene, history],
+		[language, setDoc, history],
 	);
 
 	const addLanguage = useCallback(
@@ -904,10 +913,22 @@ function GuestEditor() {
 
 	const handleDisplayTypeChange = useCallback(
 		(next: string) => {
-			setDisplayType(next);
-			setScene((prev) => applyDisplayType(prev, displayType, next));
+			setDoc((prev) => {
+				const move = (moved: SceneData) =>
+					applyDisplayType(moved, prev.displayType, next);
+				return {
+					displayType: next,
+					scene: move(prev.scene),
+					variants: Object.fromEntries(
+						Object.entries(prev.variants).map(([lang, variant]) => [
+							lang,
+							move(variant),
+						]),
+					),
+				};
+			});
 		},
-		[displayType, setScene],
+		[setDoc],
 	);
 
 	const orientation = getSceneOrientation(scene);
@@ -1010,7 +1031,7 @@ function GuestEditor() {
 					<div className="hidden shrink-0 sm:block">
 						<ToolsMenu compact pathname="/editor" />
 					</div>
-					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground sm:inline">
+					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground 2xl:inline">
 						Free editor · nothing leaves your browser
 					</span>
 					<Input

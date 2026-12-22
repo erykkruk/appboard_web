@@ -841,7 +841,7 @@ describe("applyDisplayType", () => {
 		expect([outer.width, outer.height]).toEqual([1398, 2034]);
 		expect(outer.device?.frame).toBe("iphone-duo");
 		// No 3D model of the Duo exists, so the drawn frame takes over.
-		expect(outer.device?.style).toBe("realistic");
+		expect(outer.device?.style).toBeUndefined();
 
 		const inner = applyDisplayType(outer, OUTER, INNER);
 		expect([inner.width, inner.height]).toEqual([2853, 2007]);
@@ -850,6 +850,52 @@ describe("applyDisplayType", () => {
 		const back = applyDisplayType(inner, INNER, "APP_IPHONE_67");
 		expect([back.width, back.height]).toEqual([1290, 2796]);
 		expect(back.device?.frame).toBe("iphone");
+		expect(back.device?.style).toBe("3d");
+
+		const android = applyDisplayType(inner, INNER, "phone");
+		expect(android.device?.modelId).toBe("samsung-galaxy-s25-ultra");
+	});
+
+	test("moves the added devices too", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const added = createExtraDevice("d2", scene);
+		const inner = applyDisplayType(
+			{ ...scene, extraDevices: [added, { ...added, frame: "ipad", id: "d3" }] },
+			"APP_IPHONE_67",
+			INNER,
+		);
+		expect(inner.extraDevices?.map((d) => d.frame)).toEqual([
+			"iphone-duo-open",
+			"ipad",
+		]);
+		expect(
+			applyOrientation(inner, INNER, "portrait").extraDevices?.[0].frame,
+		).toBe("iphone-duo-open-upright");
+	});
+
+	test("keeps an open iPhone Duo the user picked for another device", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const picked: SceneData = {
+			...scene,
+			device: { ...scene.device!, frame: "iphone-duo-open" },
+		};
+		expect(
+			applyDisplayType(picked, "APP_IPHONE_67", "APP_IPHONE_65").device?.frame,
+		).toBe("iphone-duo-open");
+	});
+
+	test("keeps a style the user picked, and a photo with its own phone", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const styled = (style: "clay" | "photo"): SceneData => ({
+			...scene,
+			device: { ...scene.device!, style },
+		});
+		const clay = applyDisplayType(styled("clay"), "APP_IPHONE_67", OUTER);
+		expect(clay.device).toMatchObject({ frame: "iphone-duo", style: "clay" });
+		const photo = styled("photo");
+		expect(applyDisplayType(photo, "APP_IPHONE_67", OUTER).device).toEqual(
+			photo.device,
+		);
 	});
 
 	test("keeps a frame and an orientation the user picked", () => {
