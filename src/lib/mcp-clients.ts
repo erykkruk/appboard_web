@@ -12,6 +12,8 @@ const SERVER_NAME = "appboard";
 export interface McpClientStep {
 	/** Text to paste, shown in a box with a copy button. */
 	code?: string;
+	/** What the copy button copies, where a client has more than one box. */
+	copyLabel?: string;
 	/** An address to open instead of something to paste. */
 	link?: { href: string; label: string };
 	text: string;
@@ -59,16 +61,25 @@ export function mcpClients(url: string, key: string): McpClient[] {
 						})}`,
 						label: "Open Claude",
 					},
-					text: "Open the connectors in Claude, on the web or in the desktop app. Choose Add, then Add custom connector. On a Team or Enterprise plan an owner does this for everyone.",
+					text: 'This button opens the form "Add custom connector" in Claude. The name and the address are already filled in.',
 				},
-				{ code: url, text: "Paste this address and continue." },
+				{
+					text: 'Team or Enterprise plan? An owner adds it in Organization settings > Connectors. Everyone in the organization then uses this one key, so take a "Drafts only" key.',
+				},
+				{
+					code: url,
+					copyLabel: "the address",
+					text: "If the address is empty, paste this one. If you see Continue, press it.",
+				},
 				{
 					code: key,
-					text: 'Can you choose "API key"? Choose it, paste the key and send it as "Authorization: Bearer".',
+					copyLabel: "the key",
+					text: 'Choose "API key" and paste the key. Under "Send as" choose "Authorization: Bearer". Then press Add.',
 				},
 				{
 					code: bearer,
-					text: 'No "API key" there? Choose "No sign-in" and add a request header (it can be under Advanced). Its name is authorization. This is its value:',
+					copyLabel: "the value of the header",
+					text: 'No "API key" there? Choose "No sign-in" and add a request header (it can be under Advanced). Its name is authorization and this is its value. Then press Add.',
 				},
 			],
 		},
@@ -78,7 +89,7 @@ export function mcpClients(url: string, key: string): McpClient[] {
 			steps: [
 				{
 					code: `[mcp_servers.${SERVER_NAME}]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${bearer}" }`,
-					text: "Add this to the file ~/.codex/config.toml. Then start Codex again.",
+					text: "Add this at the end of the file ~/.codex/config.toml. If there is no such file, create it. Then start Codex again.",
 				},
 			],
 		},
@@ -88,10 +99,12 @@ export function mcpClients(url: string, key: string): McpClient[] {
 			steps: [
 				{
 					code: json({ mcpServers: { [SERVER_NAME]: { url, headers } } }),
-					text: 'Add this to the file ~/.cursor/mcp.json. If the file already has "mcpServers", add only the "appboard" part to it. Then start the app again.',
+					copyLabel: "the text for the file",
+					text: 'Add this to the file ~/.cursor/mcp.json. If there is no such file, create it. If the file already has "mcpServers", add only the "appboard" part to it. Then start Grok Build again.',
 				},
 				{
 					code: `grok mcp add --transport http ${SERVER_NAME} ${url} --header "Authorization: ${bearer}"`,
+					copyLabel: "the command",
 					text: "Do you use Grok Build in a terminal? Run this command instead.",
 				},
 			],
@@ -106,7 +119,7 @@ export function mcpClients(url: string, key: string): McpClient[] {
 							[SERVER_NAME]: { type: "http", url, headers, tools: ["*"] },
 						},
 					}),
-					text: 'Add this to the file ~/.copilot/mcp-config.json. If the file already has "mcpServers", add only the "appboard" part to it. Then start VS Code again.',
+					text: 'Add this to the file ~/.copilot/mcp-config.json. If there is no such file, create it. If the file already has "mcpServers", add only the "appboard" part to it. Then start VS Code again.',
 				},
 			],
 		},
@@ -116,10 +129,12 @@ export function mcpClients(url: string, key: string): McpClient[] {
 			steps: [
 				{
 					code: url,
+					copyLabel: "the address",
 					text: "Any assistant that can use a remote MCP server (Streamable HTTP) with its own header works. This is the address:",
 				},
 				{
 					code: `Authorization: ${bearer}`,
+					copyLabel: "the header",
 					text: "And this is the header:",
 				},
 			],

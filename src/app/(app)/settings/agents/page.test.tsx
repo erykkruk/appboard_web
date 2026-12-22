@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast, Toaster } from "sonner";
 
@@ -156,6 +156,33 @@ describe("creating a key", () => {
 		expect(pageText()).not.toContain("cannot limit keys");
 	});
 
+	test("the next key starts with drafts only again", async () => {
+		const { user } = renderPage();
+		await user.click(screen.getByRole("radio", { name: /Full access/ }));
+		await createKey(user);
+		await user.click(screen.getByRole("button", { name: /hide it/ }));
+		expect(await screen.findByRole("radio", { name: /Drafts only/ })).toBeChecked();
+	});
+
+	test("two fast clicks make one key", async () => {
+		const { user } = renderPage();
+		await user.type(screen.getByLabelText("Name"), "My agent");
+		const form = screen.getByLabelText("Name").closest("form") as HTMLFormElement;
+		act(() => {
+			fireEvent.submit(form);
+			fireEvent.submit(form);
+		});
+		await screen.findByText("Copy the key for My agent now");
+		expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+	});
+
+	test("the key is gone when the browser shows the page again with Back", async () => {
+		const { user } = renderPage();
+		await createKey(user);
+		window.dispatchEvent(new Event("pagehide"));
+		await waitFor(() => expect(pageText()).not.toContain(TOKEN));
+	});
+
 	test("an answer without access is never called limited", async () => {
 		knowsAccess = false;
 		const { user } = renderPage();
@@ -224,6 +251,18 @@ describe("the list of keys", () => {
 			"/api/auth/api-keys/key-1",
 		);
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+	});
+
+	test("the keyboard stays where it was", async () => {
+		const { user } = renderPage();
+		const button = await screen.findByRole("button", { name: "Revoke Old laptop" });
+		await user.click(button);
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(button).toHaveFocus());
+
+		await user.click(button);
+		await user.click(screen.getByRole("button", { name: "Revoke key" }));
+		await waitFor(() => expect(screen.getByText("Your keys")).toHaveFocus());
 	});
 
 	test("a refused revoke keeps the question open", async () => {

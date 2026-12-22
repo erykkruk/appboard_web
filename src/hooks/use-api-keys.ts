@@ -32,7 +32,8 @@ export function useRevokeApiKey() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: api.apiKeys.revoke,
-		// Returned, so the dialog stays busy until the key has left the list.
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: API_KEYS }),
+		// Returned, so the dialog stays busy until the key has left the list. After
+		// a failure as well: the key may be revoked already, from another device.
+		onSettled: () => queryClient.invalidateQueries({ queryKey: API_KEYS }),
 	});
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -32,28 +32,40 @@ function formatTime(iso: string): string {
 export function KeysCard({ onRevoked }: { onRevoked: (id: string) => void }) {
 	const keys = useApiKeys();
 	const revokeKey = useRevokeApiKey();
+	// Apart from `isAsking`, so the dialog keeps the name while it closes.
 	const [asked, setAsked] = useState<ApiKey | null>(null);
+	const [isAsking, setIsAsking] = useState(false);
+	const isSending = useRef(false);
+	const askedFrom = useRef<HTMLButtonElement | null>(null);
+	const title = useRef<HTMLDivElement>(null);
 	const active = keys.data?.filter((key) => !key.revokedAt);
 
 	const handleRevoke = async (key: ApiKey) => {
+		// The button is disabled a moment after the click.
+		if (isSending.current) return;
+		isSending.current = true;
 		try {
 			await revokeKey.mutateAsync(key.id);
 			toast.success(`${key.name} is revoked`);
 			onRevoked(key.id);
-			setAsked(null);
+			setIsAsking(false);
 		} catch (error) {
 			toast.error(
 				error instanceof Error && error.message
 					? error.message
 					: "Could not revoke the key",
 			);
+		} finally {
+			isSending.current = false;
 		}
 	};
 
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Your keys</CardTitle>
+				<CardTitle className="outline-none" ref={title} tabIndex={-1}>
+					Your keys
+				</CardTitle>
 			</CardHeader>
 			<CardContent>
 				{keys.isLoading && <Skeleton className="h-16" />}
@@ -78,9 +90,9 @@ export function KeysCard({ onRevoked }: { onRevoked: (id: string) => void }) {
 								key={key.id}
 							>
 								<div className="min-w-0 space-y-1">
-									<p className="font-medium text-sm wrap-anywhere">
-										{key.name}
-										<Badge className="ml-2" variant="outline">
+									<p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-sm">
+										<span className="min-w-0 wrap-anywhere">{key.name}</span>
+										<Badge variant="outline">
 											{key.access === "drafts" ? "Drafts only" : "Full access"}
 										</Badge>
 									</p>
@@ -96,7 +108,11 @@ export function KeysCard({ onRevoked }: { onRevoked: (id: string) => void }) {
 								</div>
 								<Button
 									aria-label={`Revoke ${key.name}`}
-									onClick={() => setAsked(key)}
+									onClick={(event) => {
+										askedFrom.current = event.currentTarget;
+										setAsked(key);
+										setIsAsking(true);
+									}}
 									size="sm"
 									variant="outline"
 								>
@@ -108,27 +124,43 @@ export function KeysCard({ onRevoked }: { onRevoked: (id: string) => void }) {
 				)}
 			</CardContent>
 
-			<AlertDialog onOpenChange={(open) => !open && setAsked(null)} open={!!asked}>
-				<AlertDialogContent>
+			<AlertDialog
+				onOpenChange={(open) => {
+					// Nothing takes a request back that is on its way.
+					if (!open && !revokeKey.isPending) setIsAsking(false);
+				}}
+				open={isAsking}
+			>
+				<AlertDialogContent
+					onCloseAutoFocus={(event) => {
+						// There is no trigger to return to, and a revoked key leaves the list.
+						event.preventDefault();
+						const button = askedFrom.current;
+						(button?.isConnected ? button : title.current)?.focus();
+					}}
+				>
 					<AlertDialogHeader>
 						<AlertDialogTitle className="wrap-anywhere">
 							Revoke {asked?.name}?
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							The assistant that uses this key stops working right away. You
-							cannot undo this. The drafts it made stay.
+							The assistant that uses this key loses access to AppBoard right
+							away. You cannot undo this. The drafts it made stay.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel className="max-md:h-11">Cancel</AlertDialogCancel>
+						<AlertDialogCancel className="max-md:h-11" disabled={revokeKey.isPending}>
+							Cancel
+						</AlertDialogCancel>
 						<AlertDialogAction
-							className="bg-destructive text-white hover:bg-destructive/90 max-md:h-11"
+							className="max-md:h-11"
 							disabled={revokeKey.isPending}
 							onClick={(event) => {
 								// Stays open until the answer: a failure can be tried again.
 								event.preventDefault();
 								if (asked) handleRevoke(asked);
 							}}
+							variant="destructive"
 						>
 							{revokeKey.isPending && <Loader2 className="animate-spin" />}
 							Revoke key

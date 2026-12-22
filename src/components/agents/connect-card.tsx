@@ -76,7 +76,10 @@ export function ConnectCard({ token }: { token?: string }) {
 										</Button>
 									)}
 									{step.code && (
-										<CopyCode label={`the text for ${client.label}`} text={step.code} />
+										<CopyCode
+											label={step.copyLabel ?? `the text for ${client.label}`}
+											text={step.code}
+										/>
 									)}
 								</div>
 							))}
@@ -84,9 +87,9 @@ export function ConnectCard({ token }: { token?: string }) {
 					))}
 				</Tabs>
 				<p className="mt-5 text-muted-foreground text-sm">
-					To check it, ask the assistant: List my apps in AppBoard. The list of
-					keys below then shows when the key was last used. Your assistant keeps
-					the key in its settings, so do not share those files.
+					To check it, ask your assistant: &quot;List my apps in AppBoard&quot;. The
+					list of keys below then shows when the key was last used. Your
+					assistant keeps the key in its settings, so do not share them.
 				</p>
 			</CardContent>
 		</Card>

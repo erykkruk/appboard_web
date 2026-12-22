@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, KeyRound, Loader2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { CopyCode } from "@/components/agents/copy-code";
@@ -47,15 +47,26 @@ export function CreateKeyCard({ createKey }: CreateKeyCardProps) {
 	const [name, setName] = useState("");
 	const [access, setAccess] = useState<ApiKeyAccess>("drafts");
 	const created = createKey.data;
+	// The button is disabled a moment after the click, and a second click in
+	// between would make a key that nobody ever sees.
+	const isSending = useRef(false);
 
 	const handleSubmit = (event: FormEvent) => {
 		event.preventDefault();
+		if (isSending.current) return;
+		isSending.current = true;
 		createKey.mutate(
 			{ access, name: name.trim() },
 			{
 				onError: (error) =>
 					toast.error(error.message || "Could not create the key"),
-				onSuccess: () => setName(""),
+				onSettled: () => {
+					isSending.current = false;
+				},
+				onSuccess: () => {
+					setName("");
+					setAccess("drafts");
+				},
 			},
 		);
 	};
@@ -66,7 +77,7 @@ export function CreateKeyCard({ createKey }: CreateKeyCardProps) {
 				<CardTitle>1. Create a key</CardTitle>
 				<CardDescription>
 					The key lets an assistant work in this workspace. Make one key for
-					each assistant. Then you can switch them off one by one.
+					each assistant. Then you can revoke one and the others keep working.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -77,7 +88,7 @@ export function CreateKeyCard({ createKey }: CreateKeyCardProps) {
 							ref={focusOnce}
 							tabIndex={-1}
 						>
-							<p className="font-medium text-sm">
+							<p className="font-medium text-sm wrap-anywhere">
 								Copy the key for {created.name} now
 							</p>
 							<p className="text-muted-foreground text-sm">
