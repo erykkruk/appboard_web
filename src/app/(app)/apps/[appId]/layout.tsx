@@ -55,8 +55,14 @@ const STATE_BAR_COLORS: Record<string, string> = {
 };
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { appId } = useParams<{ appId: string }>();
   return (
-    <MobileGate open={isPhoneAppPage(usePathname())}>
+    // A phone that got lost here finds the page an assistant links to.
+    <MobileGate
+      backHref={`/apps/${appId}/publish`}
+      backLabel="Review pending changes"
+      open={isPhoneAppPage(usePathname())}
+    >
       <AppWorkspace>{children}</AppWorkspace>
     </MobileGate>
   );
@@ -475,7 +481,7 @@ function AppWorkspace({ children }: { children: React.ReactNode }) {
       />
 
       {/* 44 px is the smallest target a finger hits reliably. */}
-      <div className="min-h-0 flex-1 overflow-y-auto max-md:[&_[data-slot=button]]:min-h-11">
+      <div className="min-h-0 flex-1 overflow-y-auto max-md:pb-24 max-md:[&_[data-slot=button]]:min-h-11">
         {children}
       </div>
     </div>

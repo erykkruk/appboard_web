@@ -98,7 +98,7 @@ export function TopNav() {
         isPhoneAppPage(pathname) && "max-md:hidden",
       )}
     >
-      <div className="flex h-14 items-center gap-3 overflow-x-auto px-4">
+      <div className="flex h-14 items-center gap-3 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none]">
         <Link href="/dashboard" className="font-bold text-sm tracking-tight">
           AppBoard
         </Link>
