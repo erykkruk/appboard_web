@@ -104,8 +104,9 @@ export function CreateKeyCard({ createKey }: CreateKeyCardProps) {
 							<p className="flex items-start gap-2 text-amber-500 text-sm">
 								<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
 								<span>
-									{createKey.variables?.access === "drafts" &&
-										"This server cannot limit keys yet. "}
+									{/* A server without this answer has no MCP address either. */}
+									{!created.access &&
+										"This server cannot limit keys yet, and the steps below do not work until it is updated. "}
 									This key has full access. An assistant that has it can
 									publish and answer reviews.
 								</span>

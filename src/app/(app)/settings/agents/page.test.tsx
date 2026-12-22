@@ -193,7 +193,7 @@ describe("creating a key", () => {
 		});
 		const posts = () => requests.filter((r) => r.method === "POST");
 		await waitFor(() => expect(posts()).toHaveLength(1));
-		await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(""));
+		await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(""));
 
 		await createKey(user);
 		expect(posts()).toHaveLength(2);
@@ -266,7 +266,7 @@ describe("the list of keys", () => {
 		expect(requests.find((r) => r.method === "DELETE")?.path).toBe(
 			"/api/auth/api-keys/key-1",
 		);
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(() => expect(screen.queryAllByRole("alertdialog").length).toBe(0));
 	});
 
 	test("the keyboard stays where it was", async () => {
@@ -274,11 +274,11 @@ describe("the list of keys", () => {
 		const button = await screen.findByRole("button", { name: "Revoke Old laptop" });
 		await user.click(button);
 		await user.click(screen.getByRole("button", { name: "Cancel" }));
-		await waitFor(() => expect(button).toHaveFocus());
+		await waitFor(() => expect(button.matches(":focus")).toBe(true));
 
 		await user.click(button);
 		await user.click(screen.getByRole("button", { name: "Revoke key" }));
-		await waitFor(() => expect(screen.getByText("Your keys")).toHaveFocus());
+		await waitFor(() => expect(screen.getByText("Your keys").matches(":focus")).toBe(true));
 	});
 
 	test("a refused revoke keeps the question open", async () => {

@@ -13,7 +13,9 @@ export function useApiKeys() {
 		queryKey: API_KEYS,
 		// The page tells people to look here whether the assistant got through.
 		refetchInterval: ({ state }) =>
-			state.data?.some((key) => !key.lastUsedAt) ? UNUSED_KEY_POLL_MS : false,
+			state.data?.some((key) => !key.lastUsedAt && !key.revokedAt)
+				? UNUSED_KEY_POLL_MS
+				: false,
 	});
 }
 

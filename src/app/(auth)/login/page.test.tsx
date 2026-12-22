@@ -5,7 +5,13 @@ import userEvent from "@testing-library/user-event";
 const push = mock<(path: string) => void>(() => {});
 const redirect = mock<(path: string) => void>(() => {});
 
-mock.module("next/navigation", () => ({ redirect, useRouter: () => ({ push }) }));
+mock.module("next/navigation", () => ({
+	redirect,
+	useParams: () => ({}),
+	usePathname: () => "/login",
+	useRouter: () => ({ push }),
+	useSearchParams: () => new URLSearchParams(),
+}));
 // Three.js needs a canvas, which happy-dom does not have.
 mock.module("@/components/login-logo-3d", () => ({ LoginLogo3d: () => null }));
 
