@@ -168,6 +168,32 @@ describe("PushPreviewDialog", () => {
     expect(await refusals()).toBe("de-DE: this version cannot be edited");
   });
 
+  test("keeps the refusals of the first call when the second one fails", async () => {
+    const { publish } = stubApi([], ["pl: title/subtitle: taken"]);
+    publish.mockRejectedValue(new Error("Failed to fetch"));
+
+    await openAndPush(true);
+
+    expect(await refusals()).toBe("pl: title/subtitle: taken\nFailed to fetch");
+  });
+
+  test("scrolls to the reason, which can be far above the button", async () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = spyOn(
+      Element.prototype,
+      "scrollIntoView",
+    ).mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    spies.push(scrollIntoView);
+    stubApi([], ["pl: taken"]);
+
+    await openAndPush(true);
+
+    expect(await refusals()).toBe("pl: taken");
+    expect(scrolled.map((element) => element.textContent)).toEqual(["pl: taken"]);
+  });
+
   test.each(["Done", "Close"])("%s refreshes the page behind it", async (name) => {
     stubApi([]);
     let completed = 0;
