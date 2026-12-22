@@ -1,4 +1,3 @@
-import { defaultModelForFrame } from "@/lib/device-models";
 import {
 	applyOrientation,
 	applyPanelCount,
@@ -65,11 +64,6 @@ export const SCENE_TEMPLATES: SceneTemplate[] = [
 					rotationX: 18,
 					rotationY: 26,
 					scale: 0.78,
-					// True WebGL iPhone sells the hero shot. A device without a 3D
-					// model keeps its own drawn frame instead of turning into one.
-					...(defaultModelForFrame(scene.device!.frame)
-						? { modelId: "iphone-15-pro-max", style: "3d" as const }
-						: {}),
 				},
 				textLayers: [
 					headline(
@@ -1181,6 +1175,9 @@ export const PANORAMA_TEMPLATES: PanoramaTemplate[] = [
 				panels,
 			);
 			const height = base.height;
+			// Shapes are sized by width but placed by height: keep them below the
+			// headline on panels wider than a phone.
+			const fit = Math.min(1, (height * panels) / base.width / 2);
 			const last = panels - 1;
 			const heads = [
 				"Adventure\nstarts here",
@@ -1215,14 +1212,14 @@ export const PANORAMA_TEMPLATES: PanoramaTemplate[] = [
 					{
 						...createShapeAnnotation("pano-squiggle", "squiggle", base),
 						color: "#9a3412",
-						width: 0.6 / panels,
+						width: (0.6 * fit) / panels,
 						x: panelX(0, 0.5, panels),
 						y: 0.155,
 					},
 					{
 						...createShapeAnnotation("pano-star", "rating", base),
 						color: "#9a3412",
-						width: 0.7 / panels,
+						width: (0.7 * fit) / panels,
 						x: panelX(last, 0.5, panels),
 						y: 0.17,
 					},
