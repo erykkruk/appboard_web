@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -114,11 +114,15 @@ export function PushPreviewDialog({
         case "listings":
           // App Store drafts live in two places, the listing texts and the
           // version editor. A version draft carries a copy of every field, so
-          // those go first and the listing texts sent after them stay.
+          // those go first and the listing texts are sent after them.
           if (isIos) {
             const { errors: refused = [] } =
               await api.publishing.publishAllLocalizations(appId);
-            const { report = [] } = await api.publishing.publish(appId);
+            const { report = [] } = await api.publishing
+              .publish(appId)
+              .catch((err: Error) => {
+                throw new Error([...refused, err.message].join("\n"));
+              });
             const failed = report
               .filter((item) => item.status === "failed")
               .map(({ error = "not published", ref }) =>
@@ -463,6 +467,12 @@ function Section({
   canPush?: boolean;
   children?: React.ReactNode;
 }) {
+  // The push buttons can be a long list of languages below the reason.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status === "error") errorRef.current?.scrollIntoView({ block: "center" });
+  }, [status]);
+
   return (
     <div className="rounded-lg border border-border px-3 py-2.5">
       <div className="flex items-center gap-2">
@@ -503,7 +513,10 @@ function Section({
         )}
       </div>
       {status === "error" && errorMessage && (
-        <p className="mt-1.5 whitespace-pre-line break-words text-xs text-red-400">
+        <p
+          ref={errorRef}
+          className="mt-1.5 whitespace-pre-line break-words text-xs text-red-400"
+        >
           {errorMessage}
         </p>
       )}
