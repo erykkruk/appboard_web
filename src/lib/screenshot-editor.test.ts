@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	applyDisplayType,
 	applyOrientation,
 	applyPanelCount,
+	canvasesForDisplayType,
 	computeDeviceRect,
 	computeDeviceRectFor,
 	computeDisplayScale,
@@ -30,6 +32,8 @@ import {
 	resolveTextPosition,
 	SHAPE_ASPECT,
 	snapNormalizedPosition,
+	storeDisplayType,
+	withDeviceFrame,
 } from "./screenshot-editor";
 import type { SceneAnnotation, SceneData } from "./types";
 
@@ -760,6 +764,157 @@ describe("orientation", () => {
 		const panorama = applyPanelCount(landscape, "APP_IPHONE_67", 3);
 		expect(panorama.height).toBe(1290);
 		expect(panorama.width).toBe(2796 * 3);
+	});
+});
+
+describe("iPhone Duo canvases", () => {
+	const OUTER = "APP_IPHONE_DUO_OUTER";
+	const INNER = "APP_IPHONE_DUO_INNER";
+
+	test("one store display type is drawn on two canvases", () => {
+		expect(canvasesForDisplayType("APP_IPHONE_DUO")).toEqual([OUTER, INNER]);
+		expect(canvasesForDisplayType("APP_IPHONE_65")).toEqual(["APP_IPHONE_65"]);
+		expect([OUTER, INNER, "APP_IPHONE_65"].map(storeDisplayType)).toEqual([
+			"APP_IPHONE_DUO",
+			"APP_IPHONE_DUO",
+			"APP_IPHONE_65",
+		]);
+	});
+
+	test("both canvases export sizes the App Store accepts, either way up", () => {
+		expect(getTargetDimensionsFor(OUTER, "portrait")).toEqual([1398, 2034]);
+		expect(getTargetDimensionsFor(OUTER, "landscape")).toEqual([2034, 1398]);
+		expect(getTargetDimensionsFor(INNER, "portrait")).toEqual([2007, 2853]);
+		expect(getTargetDimensionsFor(INNER, "landscape")).toEqual([2853, 2007]);
+	});
+
+	test("the inner canvas starts in landscape with the open phone", () => {
+		const scene = createDefaultScene(INNER);
+		expect([scene.width, scene.height]).toEqual([2853, 2007]);
+		expect(scene.device?.frame).toBe("iphone-duo-open");
+		expect(createDefaultScene(OUTER).device?.frame).toBe("iphone-duo");
+	});
+
+	test("the open phone turns with its canvas, other frames do not", () => {
+		const upright = applyOrientation(
+			createDefaultScene(INNER),
+			INNER,
+			"portrait",
+		);
+		expect([upright.width, upright.height]).toEqual([2007, 2853]);
+		expect(upright.device?.frame).toBe("iphone-duo-open-upright");
+		expect(
+			applyOrientation(upright, INNER, "landscape").device?.frame,
+		).toBe("iphone-duo-open");
+		expect(
+			applyOrientation(createDefaultScene(OUTER), OUTER, "landscape").device
+				?.frame,
+		).toBe("iphone-duo");
+	});
+
+	test("a new scene shows the whole device, open phone upright included", () => {
+		const inner = createDefaultScene(INNER);
+		for (const scene of [
+			createDefaultScene(OUTER),
+			inner,
+			applyOrientation(inner, INNER, "portrait"),
+		]) {
+			const rect = computeDeviceRect(scene);
+			expect(rect).not.toBeNull();
+			expect(rect!.x).toBeGreaterThanOrEqual(0);
+			expect(rect!.x + rect!.width).toBeLessThanOrEqual(scene.width);
+			expect(rect!.y + rect!.height).toBeLessThanOrEqual(scene.height);
+		}
+	});
+});
+
+describe("applyDisplayType", () => {
+	const OUTER = "APP_IPHONE_DUO_OUTER";
+	const INNER = "APP_IPHONE_DUO_INNER";
+
+	test("moves the default scene to the device and orientation of the target", () => {
+		const outer = applyDisplayType(
+			createDefaultScene("APP_IPHONE_67"),
+			"APP_IPHONE_67",
+			OUTER,
+		);
+		expect([outer.width, outer.height]).toEqual([1398, 2034]);
+		expect(outer.device?.frame).toBe("iphone-duo");
+		// No 3D model of the Duo exists, so the drawn frame takes over.
+		expect(outer.device?.style).toBe("realistic");
+
+		const inner = applyDisplayType(outer, OUTER, INNER);
+		expect([inner.width, inner.height]).toEqual([2853, 2007]);
+		expect(inner.device?.frame).toBe("iphone-duo-open");
+
+		const back = applyDisplayType(inner, INNER, "APP_IPHONE_67");
+		expect([back.width, back.height]).toEqual([1290, 2796]);
+		expect(back.device?.frame).toBe("iphone");
+	});
+
+	test("keeps a frame and an orientation the user picked", () => {
+		const scene = applyOrientation(
+			createDefaultScene("APP_IPHONE_67"),
+			"APP_IPHONE_67",
+			"landscape",
+		);
+		const picked = {
+			...scene,
+			device: { ...scene.device!, frame: "none" as const },
+		};
+		const outer = applyDisplayType(picked, "APP_IPHONE_67", OUTER);
+		expect([outer.width, outer.height]).toEqual([2034, 1398]);
+		expect(outer.device?.frame).toBe("none");
+	});
+
+	test("keeps an upright open phone recognised as the default", () => {
+		const upright = applyOrientation(
+			createDefaultScene(INNER),
+			INNER,
+			"portrait",
+		);
+		const next = applyDisplayType(upright, INNER, "APP_IPHONE_65");
+		expect([next.width, next.height]).toEqual([1242, 2688]);
+		expect(next.device?.frame).toBe("iphone");
+	});
+
+	test("keeps the panels of a panorama", () => {
+		const panorama = applyPanelCount(
+			createDefaultScene("APP_IPHONE_67"),
+			"APP_IPHONE_67",
+			3,
+		);
+		const inner = applyDisplayType(panorama, "APP_IPHONE_67", INNER);
+		expect(inner.panels).toBe(3);
+		expect([inner.width, inner.height]).toEqual([2853 * 3, 2007]);
+	});
+});
+
+describe("withDeviceFrame", () => {
+	const device = { frame: "iphone", offsetX: 0, offsetY: 0, scale: 0.7 } as const;
+
+	test("in 3D follows the frame to its own model", () => {
+		const next = withDeviceFrame(
+			{ ...device, modelId: "iphone-15-pro-max", style: "3d" },
+			"android",
+		);
+		expect(next.modelId).toBe("samsung-galaxy-s25-ultra");
+		expect(next.style).toBe("3d");
+	});
+
+	test("in 3D drops to the drawn style when the frame has no model", () => {
+		const next = withDeviceFrame(
+			{ ...device, modelId: "iphone-15-pro-max", style: "3d" },
+			"iphone-duo-open",
+		);
+		expect(next.style).toBe("realistic");
+	});
+
+	test("leaves every other style alone", () => {
+		expect(withDeviceFrame({ ...device, style: "clay" }, "ipad").style).toBe(
+			"clay",
+		);
+		expect(withDeviceFrame(device, "ipad")).toEqual({ ...device, frame: "ipad" });
 	});
 });
 

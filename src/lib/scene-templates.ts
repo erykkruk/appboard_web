@@ -1,3 +1,4 @@
+import { defaultModelForFrame } from "@/lib/device-models";
 import {
 	applyOrientation,
 	applyPanelCount,
@@ -59,14 +60,16 @@ export const SCENE_TEMPLATES: SceneTemplate[] = [
 				device: {
 					...scene.device!,
 					groundShadow: true,
-					// True WebGL iPhone sells the hero shot.
-					modelId: "iphone-15-pro-max",
 					offsetY: 0.16,
 					rotation: -8,
 					rotationX: 18,
 					rotationY: 26,
 					scale: 0.78,
-					style: "3d",
+					// True WebGL iPhone sells the hero shot. A device without a 3D
+					// model keeps its own drawn frame instead of turning into one.
+					...(defaultModelForFrame(scene.device!.frame)
+						? { modelId: "iphone-15-pro-max", style: "3d" as const }
+						: {}),
 				},
 				textLayers: [
 					headline(
@@ -247,7 +250,7 @@ export const SCENE_TEMPLATES: SceneTemplate[] = [
 		},
 		description: "Two-panel panorama, device crossing the seam",
 		id: "panorama-duo",
-		name: "Panorama duo",
+		name: "Two-device panorama",
 	},
 	{
 		build: (displayType) => {
@@ -950,7 +953,7 @@ SCENE_TEMPLATES.push({
 	},
 	description: "Two angled devices side by side — before & after",
 	id: "device-duo",
-	name: "Device duo",
+	name: "Two devices",
 });
 
 // ---------------------------------------------------------------------------

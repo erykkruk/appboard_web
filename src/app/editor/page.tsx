@@ -70,6 +70,7 @@ import {
 	type SceneTemplate,
 } from "@/lib/scene-templates";
 import {
+	applyDisplayType,
 	applyOrientation,
 	applyPanelCount,
 	createDefaultAnnotation,
@@ -80,6 +81,7 @@ import {
 	DISPLAY_TYPE_LABELS,
 	getPanelCount,
 	getSceneOrientation,
+	IPHONE_DUO_CANVASES,
 	reorderById,
 	type SceneOrientation,
 } from "@/lib/screenshot-editor";
@@ -100,10 +102,11 @@ import { downloadBlobsAsZip } from "@/lib/zip";
 
 const DRAFT_KEY = "appboard-guest-editor-draft";
 
-/** Display types offered to guests (portrait store targets). */
+/** Display types offered to guests. */
 const GUEST_DISPLAY_TYPES = [
 	"APP_IPHONE_67",
 	"APP_IPHONE_65",
+	...IPHONE_DUO_CANVASES,
 	"APP_IPAD_PRO_129",
 	"phone",
 	"sevenInch",
@@ -902,15 +905,9 @@ function GuestEditor() {
 	const handleDisplayTypeChange = useCallback(
 		(next: string) => {
 			setDisplayType(next);
-			setScene((prev) =>
-				applyOrientation(
-					applyPanelCount(prev, next, getPanelCount(prev)),
-					next,
-					getSceneOrientation(prev),
-				),
-			);
+			setScene((prev) => applyDisplayType(prev, displayType, next));
 		},
-		[setScene],
+		[displayType, setScene],
 	);
 
 	const orientation = getSceneOrientation(scene);
@@ -1023,7 +1020,7 @@ function GuestEditor() {
 						aria-label="Scene name"
 					/>
 					<Select value={displayType} onValueChange={handleDisplayTypeChange}>
-						<SelectTrigger className="w-[170px]" size="sm">
+						<SelectTrigger className="w-[180px]" size="sm">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>

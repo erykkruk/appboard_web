@@ -67,6 +67,7 @@ import {
 	getSceneOrientation,
 	reorderById,
 	type SceneOrientation,
+	storeDisplayType,
 } from "@/lib/screenshot-editor";
 import { buildDimensionMessage } from "@/lib/screenshot-validation";
 import { downloadBlobsAsZip } from "@/lib/zip";
@@ -1516,7 +1517,9 @@ function ExistingScreenshotPicker({
 	displayType: string;
 	onPick: (shot: VersionScreenshot) => void;
 }) {
-	const sameDevice = screenshots.filter((s) => s.displayType === displayType);
+	const sameDevice = screenshots.filter(
+		(s) => s.displayType === storeDisplayType(displayType),
+	);
 	const list = sameDevice.length > 0 ? sameDevice : screenshots;
 
 	return (

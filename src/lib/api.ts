@@ -129,7 +129,7 @@ import type {
 	UpdatePurchaseInput,
 	VersionDetail,
 	VersionInfo,
-	VersionScreenshot,
+	VersionScreenshots,
 	WorkspaceOverview,
 } from "./types";
 import type { VaultParams, VaultSetupPayload } from "./vault-crypto";
@@ -1128,9 +1128,9 @@ export const api = {
 				`/api/apps/${appId}/publishing/versions/${versionId}`,
 			),
 		versionScreenshots: (appId: string, versionId: string) =>
-			fetchApi<{ screenshots: VersionScreenshot[] }>(
+			fetchApi<VersionScreenshots>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/screenshots`,
-			).then((r) => r.screenshots),
+			),
 		versions: (appId: string) =>
 			fetchApi<{ versions: AppVersion[]; source?: "live" | "cache" }>(
 				`/api/apps/${appId}/publishing/versions`,

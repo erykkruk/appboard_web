@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import { storeDisplayType } from "@/lib/screenshot-editor";
 
 export function usePublishSettings(appId: string) {
 	return useQuery({
@@ -95,6 +96,17 @@ export function useVersionScreenshots(appId: string, versionId: string) {
 		enabled: !!appId && !!versionId,
 		queryFn: () => api.publishing.versionScreenshots(appId, versionId),
 		queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
+		select: (result) => result.screenshots,
+	});
+}
+
+/** Display types missing from the list above because the store did not answer. */
+export function useUnavailableDisplayTypes(appId: string, versionId: string) {
+	return useQuery({
+		enabled: !!appId && !!versionId,
+		queryFn: () => api.publishing.versionScreenshots(appId, versionId),
+		queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
+		select: (result) => result.unavailableDisplayTypes ?? [],
 	});
 }
 
@@ -116,7 +128,7 @@ export function useUploadScreenshot(appId: string, versionId: string) {
 				appId,
 				versionId,
 				language,
-				displayType,
+				storeDisplayType(displayType),
 				file,
 				crop,
 			),
@@ -420,7 +432,7 @@ export function useSplitUploadScreenshots(appId: string, versionId: string) {
 				appId,
 				versionId,
 				language,
-				displayType,
+				storeDisplayType(displayType),
 				file,
 				parts,
 				insertAt,

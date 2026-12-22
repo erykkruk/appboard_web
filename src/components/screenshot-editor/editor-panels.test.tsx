@@ -251,3 +251,57 @@ describe("PropertiesPanel — annotation editing", () => {
 		expect(onPatchAnnotation.mock.calls[0][0]).toBe("a0");
 	});
 });
+
+describe("PropertiesPanel: device frame and style", () => {
+	function renderDevice(device: SceneData["device"]) {
+		const onPatchScene = mock((patch: Partial<SceneData>) => patch);
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), device }}
+				selectedLayerId="__device"
+				{...noopPropertiesProps}
+				onPatchScene={onPatchScene}
+			/>,
+		);
+		return onPatchScene;
+	}
+
+	async function openSelect(label: string) {
+		const trigger = screen
+			.getByText(label)
+			.parentElement?.querySelector<HTMLElement>('[role="combobox"]');
+		trigger?.focus();
+		await userEvent.keyboard("{Enter}");
+	}
+
+	const placed = { offsetX: 0, offsetY: 0.12, scale: 0.72 };
+
+	test("offers the 3D model only for a frame that has one", async () => {
+		renderDevice({ ...placed, frame: "iphone-duo" });
+		await openSelect("Style");
+		expect(screen.getByRole("option", { name: /Realistic/ })).toBeInTheDocument();
+		expect(screen.queryByRole("option", { name: /3D model/ })).toBeNull();
+		cleanup();
+
+		renderDevice({ ...placed, frame: "iphone" });
+		await openSelect("Style");
+		expect(screen.getByRole("option", { name: /3D model/ })).toBeInTheDocument();
+	});
+
+	test("picking the open iPhone Duo leaves the 3D phone behind", async () => {
+		const onPatchScene = renderDevice({
+			...placed,
+			frame: "iphone",
+			modelId: "iphone-15-pro-max",
+			style: "3d",
+		});
+		await openSelect("Frame");
+		await userEvent.click(
+			screen.getByRole("option", { name: "iPhone Duo (open)" }),
+		);
+		expect(onPatchScene.mock.calls[0][0].device).toMatchObject({
+			frame: "iphone-duo-open",
+			style: "realistic",
+		});
+	});
+});

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { defaultModelForFrame } from "@/lib/device-models";
 import { applyPanelCount, getTargetDimensions } from "@/lib/screenshot-editor";
 import {
 	applyPanoramaTemplate,
@@ -10,7 +11,14 @@ import {
 	SCENE_TEMPLATES,
 } from "@/lib/scene-templates";
 
-const DISPLAY_TYPES = ["APP_IPHONE_67", "APP_IPAD_PRO_129", "phone", "tenInch"];
+const DISPLAY_TYPES = [
+	"APP_IPHONE_67",
+	"APP_IPHONE_DUO_OUTER",
+	"APP_IPHONE_DUO_INNER",
+	"APP_IPAD_PRO_129",
+	"phone",
+	"tenInch",
+];
 
 describe("SCENE_TEMPLATES", () => {
 	test("ids and names are unique", () => {
@@ -33,6 +41,16 @@ describe("SCENE_TEMPLATES", () => {
 				expect(scene.width / w).toBe(scene.panels ?? 1);
 				expect(scene.textLayers.length).toBeGreaterThan(0);
 				expect(scene.background.value).toBeTruthy();
+			}
+		}
+	});
+
+	test("no template puts a 3D phone where the device has no 3D model", () => {
+		for (const displayType of DISPLAY_TYPES) {
+			for (const template of SCENE_TEMPLATES) {
+				const { device } = template.build(displayType);
+				if (device?.style !== "3d") continue;
+				expect(defaultModelForFrame(device.frame)).toBeDefined();
 			}
 		}
 	});

@@ -639,6 +639,12 @@ export interface AppReviewDetail {
 	attachments: ReviewAttachment[];
 }
 
+export interface VersionScreenshots {
+	screenshots: VersionScreenshot[];
+	/** Display types the store did not answer for: unknown, not empty. */
+	unavailableDisplayTypes?: string[];
+}
+
 export interface VersionScreenshot {
 	externalId: string;
 	language: string;
@@ -681,6 +687,9 @@ export type SceneScreenshotFit = "cover" | "contain";
 export type SceneBackgroundFit = "cover" | "contain" | "stretch";
 export type SceneDeviceFrame =
 	| "iphone"
+	| "iphone-duo"
+	| "iphone-duo-open"
+	| "iphone-duo-open-upright"
 	| "android"
 	| "ipad"
 	| "android-tablet"

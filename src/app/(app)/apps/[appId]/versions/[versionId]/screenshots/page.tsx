@@ -27,12 +27,17 @@ import {
   useDeleteAllScreenshots,
   useDeleteScreenshot,
   useReorderScreenshots,
+  useUnavailableDisplayTypes,
   useUploadScreenshot,
   useValidateScreenshot,
   useVersionDetail,
   useVersionScreenshots,
 } from "@/hooks/use-publishing";
 import { getScreenshotDimensionError } from "@/lib/api";
+import {
+  canvasesForDisplayType,
+  IPHONE_DUO_DISPLAY,
+} from "@/lib/screenshot-editor";
 import {
   buildDimensionMessage,
   buildValidationWarning,
@@ -98,6 +103,14 @@ const IOS_DEVICES: DeviceConfig[] = [
     sublabel: '6.5" Display',
     icon: Smartphone,
     sizeHint: "1242 \u00d7 2688px, 2688 \u00d7 1242px, 1284 \u00d7 2778px or 2778 \u00d7 1284px",
+  },
+  {
+    key: IPHONE_DUO_DISPLAY,
+    label: "iPhone Duo",
+    sublabel: "Outer and inner display, one shared set",
+    icon: Smartphone,
+    sizeHint:
+      "outer 1398 \u00d7 2034px or 2034 \u00d7 1398px, inner 2007 \u00d7 2853px or 2853 \u00d7 2007px",
   },
   {
     key: IPAD_PRO_129_DISPLAY,
@@ -204,6 +217,7 @@ function VersionScreenshots() {
   const defaultDevice = devices[0];
   const detail = useVersionDetail(params.appId, params.versionId);
   const screenshots = useVersionScreenshots(params.appId, params.versionId);
+  const unavailable = useUnavailableDisplayTypes(params.appId, params.versionId);
   const deleteScreenshot = useDeleteScreenshot(params.appId, params.versionId);
   const reorderScreenshots = useReorderScreenshots(
     params.appId,
@@ -489,6 +503,7 @@ function VersionScreenshots() {
   const { versionString, state } = detail.data;
   const isUploading = uploadsInProgress > 0;
   const count = currentScreenshots.length;
+  const isListUnavailable = (unavailable.data ?? []).includes(currentDeviceKey);
   const hasLanguage = !!activeLang;
 
   return (
@@ -677,7 +692,23 @@ function VersionScreenshots() {
 
               {currentDeviceKey === device.key ? (
                 <>
-                  {count === 0 && !isUploading && !copyScreenshots.isPending ? (
+                  {isListUnavailable ? (
+                    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-14 text-center text-muted-foreground">
+                      <p className="text-sm">
+                        App Store Connect did not return the {device.label}{" "}
+                        screenshots. Any you already have there are not shown.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => screenshots.refetch()}
+                        disabled={screenshots.isFetching}
+                      >
+                        {screenshots.isFetching ? "Loading..." : "Try again"}
+                      </Button>
+                    </div>
+                  ) : count === 0 && !isUploading && !copyScreenshots.isPending ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-14 text-center text-muted-foreground">
                       <p className="text-sm">
                         Drag up to 3 app previews and {MAX_SCREENSHOTS} screenshots here.
@@ -758,13 +789,15 @@ function VersionScreenshots() {
                   {/* Bottom bar */}
                   <div className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span>
-                      {count} of {MAX_SCREENSHOTS} Screenshots
+                      {isListUnavailable
+                        ? "Number of screenshots unknown"
+                        : `${count} of ${MAX_SCREENSHOTS} Screenshots`}
                     </span>
                     <span className="mx-1">|</span>
                     <button
                       type="button"
                       onClick={() => handleChooseFile(device.key)}
-                      disabled={isUploading || count >= MAX_SCREENSHOTS || !hasLanguage}
+                      disabled={isUploading || isListUnavailable || count >= MAX_SCREENSHOTS || !hasLanguage}
                       className="text-primary hover:underline disabled:text-muted-foreground/50 disabled:no-underline"
                     >
                       {isUploading
@@ -775,7 +808,7 @@ function VersionScreenshots() {
                     <button
                       type="button"
                       onClick={() => handlePanoramaChoose(device.key)}
-                      disabled={isUploading || count >= MAX_SCREENSHOTS || !hasLanguage}
+                      disabled={isUploading || isListUnavailable || count >= MAX_SCREENSHOTS || !hasLanguage}
                       className="text-primary hover:underline disabled:text-muted-foreground/50 disabled:no-underline"
                     >
                       Upload Panorama
@@ -880,13 +913,16 @@ function VersionScreenshots() {
 
                   {/* Browser screenshot editor (canvas MVP) */}
                   {hasLanguage && (
-                    <div className="mt-5">
-                      <ScreenshotEditorEntry
-                        appId={params.appId}
-                        versionId={params.versionId}
-                        language={activeLang}
-                        displayType={device.key}
-                      />
+                    <div className="mt-5 space-y-3">
+                      {canvasesForDisplayType(device.key).map((canvas) => (
+                        <ScreenshotEditorEntry
+                          key={canvas}
+                          appId={params.appId}
+                          versionId={params.versionId}
+                          language={activeLang}
+                          displayType={canvas}
+                        />
+                      ))}
                     </div>
                   )}
                 </>

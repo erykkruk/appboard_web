@@ -20,14 +20,17 @@ import type {
 // canonical portrait size the editor exports at, so the 1.4 dimension validation
 // accepts the uploaded PNG without cropping. Both FE and BE must agree here.
 export const DISPLAY_TYPE_TARGETS: Record<string, [number, number]> = {
-	APP_IPHONE_35: [640, 1136],
+	APP_IPHONE_35: [640, 960],
 	APP_IPHONE_40: [640, 1136],
 	APP_IPHONE_47: [750, 1334],
 	APP_IPHONE_55: [1242, 2208],
 	APP_IPHONE_58: [1125, 2436],
-	APP_IPHONE_61: [1284, 2778],
+	APP_IPHONE_61: [1206, 2622],
 	APP_IPHONE_65: [1242, 2688],
 	APP_IPHONE_67: [1290, 2796],
+	APP_IPHONE_DUO_OUTER: [1398, 2034],
+	// The one landscape target: Apple shows the open iPhone Duo that way.
+	APP_IPHONE_DUO_INNER: [2853, 2007],
 	APP_IPAD_PRO_129: [2048, 2732],
 	// Android — Google Play accepts custom sizes; reuse iPhone-compatible targets
 	phone: [1080, 1920],
@@ -45,6 +48,8 @@ export const DISPLAY_TYPE_LABELS: Record<string, string> = {
 	APP_IPHONE_61: 'iPhone 6.1"',
 	APP_IPHONE_65: 'iPhone 6.5"',
 	APP_IPHONE_67: 'iPhone 6.7"',
+	APP_IPHONE_DUO_OUTER: "iPhone Duo (outer)",
+	APP_IPHONE_DUO_INNER: "iPhone Duo (inner)",
 	APP_IPAD_PRO_129: 'iPad Pro 12.9"',
 	phone: "Android phone",
 	sevenInch: 'Android 7" tablet',
@@ -52,6 +57,28 @@ export const DISPLAY_TYPE_LABELS: Record<string, string> = {
 };
 
 const DEFAULT_TARGET: [number, number] = [1290, 2796];
+
+/**
+ * iPhone Duo is one display type in the store (one order, one limit of 10) but
+ * two canvases here, because each of its displays has its own size.
+ */
+export const IPHONE_DUO_DISPLAY = "APP_IPHONE_DUO";
+export const IPHONE_DUO_CANVASES = [
+	"APP_IPHONE_DUO_OUTER",
+	"APP_IPHONE_DUO_INNER",
+];
+
+/** Editor canvases for a store display type. */
+export function canvasesForDisplayType(displayType: string): string[] {
+	return displayType === IPHONE_DUO_DISPLAY
+		? IPHONE_DUO_CANVASES
+		: [displayType];
+}
+
+/** The store display type a canvas is uploaded to. */
+export function storeDisplayType(canvas: string): string {
+	return IPHONE_DUO_CANVASES.includes(canvas) ? IPHONE_DUO_DISPLAY : canvas;
+}
 
 /** Exact [width, height] the canvas backing store (and export) must use. */
 export function getTargetDimensions(displayType: string): [number, number] {
@@ -72,6 +99,8 @@ export function defaultFrameForDisplayType(
 		return "android-tablet";
 	}
 	if (displayType === "APP_IPAD_PRO_129") return "ipad";
+	if (displayType === "APP_IPHONE_DUO_OUTER") return "iphone-duo";
+	if (displayType === "APP_IPHONE_DUO_INNER") return "iphone-duo-open";
 	return "iphone";
 }
 
@@ -168,7 +197,21 @@ export function getTargetDimensionsFor(
 	orientation: SceneOrientation,
 ): [number, number] {
 	const [w, h] = getTargetDimensions(displayType);
-	return orientation === "landscape" ? [h, w] : [w, h];
+	const [short, long] = w < h ? [w, h] : [h, w];
+	return orientation === "landscape" ? [long, short] : [short, long];
+}
+
+/** The open iPhone Duo turns with its canvas; every other frame stays as it is. */
+function turnOpenDuo(
+	frame: SceneDeviceFrame,
+	orientation: SceneOrientation,
+): SceneDeviceFrame {
+	if (frame !== "iphone-duo-open" && frame !== "iphone-duo-open-upright") {
+		return frame;
+	}
+	return orientation === "landscape"
+		? "iphone-duo-open"
+		: "iphone-duo-open-upright";
 }
 
 /**
@@ -189,6 +232,10 @@ export function applyOrientation(
 	);
 	return {
 		...scene,
+		device: scene.device && {
+			...scene.device,
+			frame: turnOpenDuo(scene.device.frame, orientation),
+		},
 		height: targetHeight,
 		width: targetWidth * getPanelCount(scene),
 	};
@@ -218,10 +265,56 @@ export function applyPanelCount(
 }
 
 /**
+ * Put another frame on a device. The 3D style follows to the model of the new
+ * frame, or drops to the drawn look when that frame has none.
+ */
+export function withDeviceFrame<T extends SceneDevice>(
+	device: T,
+	frame: SceneDeviceFrame,
+): T {
+	if (device.style !== "3d") return { ...device, frame };
+	const modelId = defaultModelForFrame(frame);
+	return modelId
+		? { ...device, frame, modelId }
+		: { ...device, frame, style: "realistic" };
+}
+
+/** The orientation a display type starts in: landscape for the open iPhone Duo. */
+function defaultOrientation(displayType: string): SceneOrientation {
+	const [width, height] = getTargetDimensions(displayType);
+	return width > height ? "landscape" : "portrait";
+}
+
+/**
+ * Move a scene to the canvas of another display type, keeping its panels.
+ * Orientation and device change along only while they are still the defaults of
+ * the old display type: what the user picked stays.
+ */
+export function applyDisplayType(
+	scene: SceneData,
+	from: string,
+	to: string,
+): SceneData {
+	const current = getSceneOrientation(scene);
+	const orientation =
+		current === defaultOrientation(from) ? defaultOrientation(to) : current;
+	const device =
+		scene.device?.frame ===
+		turnOpenDuo(defaultFrameForDisplayType(from), current)
+			? withDeviceFrame(scene.device, defaultFrameForDisplayType(to))
+			: scene.device;
+	return applyOrientation(
+		applyPanelCount({ ...scene, device }, to, getPanelCount(scene)),
+		to,
+		orientation,
+	);
+}
+
+/**
  * Body aspect ratio (height / width) per device frame. Phones keep the legacy
  * 2.05 so pre-existing scenes render pixel-identical; tablets read as iPad /
  * Android slates, the watch as a squircle body, the laptop as a wide lid +
- * base silhouette.
+ * base silhouette. iPhone Duo follows Apple's published dimensions.
  */
 export const DEVICE_BODY_ASPECT: Record<
 	Exclude<SceneDeviceFrame, "none">,
@@ -232,6 +325,9 @@ export const DEVICE_BODY_ASPECT: Record<
 	"apple-watch": 1.14,
 	ipad: 1.34,
 	iphone: 2.05,
+	"iphone-duo": 1.4,
+	"iphone-duo-open": 0.716,
+	"iphone-duo-open-upright": 1 / 0.716,
 	laptop: 0.6,
 };
 
