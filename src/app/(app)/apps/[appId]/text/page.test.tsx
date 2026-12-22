@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+
+let search = "";
+
+mock.module("next/navigation", () => ({
+  useParams: () => ({ appId: "app-1" }),
+  usePathname: () => "/apps/app-1/text",
+  useRouter: () => ({ push: () => {}, replace: () => {} }),
+  useSearchParams: () => new URLSearchParams(search),
+}));
+
+const { default: TextPage } = await import("./page");
+
+type Row = Record<string, string | boolean | null>;
+
+let rows: Row[];
+let puts: { body: Row; path: string }[];
+let originalFetch: typeof fetch;
+
+const json = (body: unknown) => new Response(JSON.stringify(body));
+const texts = (language: string, title: string) => ({
+  keywords: "travel,trip",
+  language,
+  shortDesc: "Plan trips",
+  title,
+});
+
+beforeEach(() => {
+  search = "";
+  puts = [];
+  rows = ["en-US", "pl"].flatMap((language) => [
+    { ...texts(language, `Trips ${language}`), id: `r-${language}`, source: "remote" },
+    { ...texts(language, `Trips ${language}`), id: `d-${language}`, isDirty: true, source: "draft" },
+  ]);
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      const body = JSON.parse(String(init.body));
+      puts.push({ body, path });
+      const language = path.split("/").pop();
+      rows = rows.map((row) =>
+        row.source === "draft" && row.language === language ? { ...row, ...body } : row,
+      );
+      return json({ listing: body });
+    }
+    if (path === "/api/apps/app-1") {
+      return json({ app: { id: "app-1", name: "Trips", platform: "ios", store: null } });
+    }
+    return json({ listings: rows });
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  toast.dismiss();
+  cleanup();
+  globalThis.fetch = originalFetch;
+});
+
+function renderPage(client = new QueryClient()) {
+  render(
+    <QueryClientProvider client={client}>
+      <TextPage />
+    </QueryClientProvider>,
+  );
+  return { client, user: userEvent.setup() };
+}
+
+const saved = () => waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 3000 });
+
+describe("text editor", () => {
+  test("opens the language of the link", async () => {
+    search = "language=pl";
+    renderPage();
+    expect(await screen.findByLabelText("Name")).toHaveValue("Trips pl");
+  });
+
+  test("a language the app does not have opens the default one", async () => {
+    search = "language=xx";
+    renderPage();
+    expect(await screen.findByLabelText("Name")).toHaveValue("Trips en-US");
+  });
+
+  test("saves only what was typed, so a newer draft of another field stays", async () => {
+    const { user } = renderPage();
+    const keywords = await screen.findByLabelText("Keyword field");
+    rows[1].shortDesc = "Written by an assistant meanwhile";
+    await user.type(keywords, ",hotel");
+    await saved();
+
+    expect(puts).toEqual([
+      {
+        body: { keywords: "travel,trip,hotel" },
+        path: "/api/apps/app-1/listings/en-US",
+      },
+    ]);
+    expect(rows[1].shortDesc).toBe("Written by an assistant meanwhile");
+  });
+
+  test("a text that is typed back is saved as well, and one can be emptied", async () => {
+    const { user } = renderPage();
+    const subtitle = await screen.findByLabelText("Subtitle");
+    await user.clear(subtitle);
+    await saved();
+    puts = [];
+    await user.type(subtitle, "Plan trips");
+    await saved();
+    expect(puts.at(-1)?.body).toEqual({ shortDesc: "Plan trips" });
+    expect(rows[1].shortDesc).toBe("Plan trips");
+  });
+
+  test("coming back shows the draft of now, not the one from before", async () => {
+    const { client } = renderPage();
+    await screen.findByLabelText("Subtitle");
+    cleanup();
+    rows[1].shortDesc = "Thrown out on Publish";
+    renderPage(client);
+    expect(await screen.findByLabelText("Subtitle")).toHaveValue("Thrown out on Publish");
+  });
+});

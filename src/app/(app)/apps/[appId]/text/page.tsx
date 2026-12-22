@@ -82,11 +82,13 @@ export default function TextPage() {
     languages[0] ??
     null;
 
-  const [picked, setPicked] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  // Publish links here with the language whose text a person wants to edit.
+  const [picked, setPicked] = useState<string | null>(searchParams.get("language"));
   // The audit deep-links here with the locale the market is missing.
-  const wanted = useSearchParams().get("add") ?? "";
+  const wanted = searchParams.get("add") ?? "";
   const [newLanguage, setNewLanguage] = useState(wanted);
-  const language = picked ?? defaultLanguage;
+  const language = picked && byLanguage.has(picked) ? picked : defaultLanguage;
 
   // A brand-new app has no listing row at all. Asking a person for a language
   // code before they can type a title is a wall; en-US is the store default
@@ -99,7 +101,9 @@ export default function TextPage() {
     update.mutate({ data: {}, language: "en-US" });
   }, [listings.data, listings.isLoading, update]);
 
-  if (app.isLoading || listings.isLoading) {
+  // The editor copies the texts once, when it opens, so it waits for the drafts
+  // of this moment: Publish and an assistant write to them as well.
+  if (app.isLoading || !listings.isFetchedAfterMount) {
     return (
       <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
         <Skeleton className="h-8 w-64" />
@@ -230,6 +234,7 @@ function LanguageEditor({
   const update = useUpdateListing(appId);
   const [form, setForm] = useState<Form>(() => toForm(draft ?? remote));
   const storeForm = toForm(remote);
+  const savedRef = useRef(form);
 
   const { status } = useAutoSave<Form>({
     data: form,
@@ -238,12 +243,14 @@ function LanguageEditor({
       // Google Play promo video and vice versa.
       const patch: Partial<Record<FieldKey, string>> = {};
       for (const f of fields) {
-        // An empty field the store never had is not a change - sending it
-        // would make Publish list a blank "Keywords:" row as work to do.
-        if (data[f.key] === "" && storeForm[f.key] === "") continue;
+        // Only what was typed here. The draft of another field can be newer
+        // than this form, and would get its old text back.
+        if (data[f.key] === savedRef.current[f.key]) continue;
         patch[f.key] = data[f.key];
       }
+      if (Object.keys(patch).length === 0) return;
       await update.mutateAsync({ data: patch, language });
+      savedRef.current = data;
     },
   });
 
