@@ -236,28 +236,26 @@ function LanguageEditor({
   const storeForm = toForm(remote);
   const savedRef = useRef(form);
 
-  const save = async (data: Form) => {
-    const before = savedRef.current;
+  const send = async (data: Form) => {
     // Only the fields this platform has, so an iOS PUT never carries a
     // Google Play promo video and vice versa.
     const patch: Partial<Form> = {};
-    const undo: Partial<Form> = {};
     for (const f of fields) {
       // Only what was typed here. The draft of another field can be newer
       // than this form, and would get its old text back.
-      if (data[f.key] === before[f.key]) continue;
+      if (data[f.key] === savedRef.current[f.key]) continue;
       patch[f.key] = data[f.key];
-      undo[f.key] = before[f.key];
     }
     if (Object.keys(patch).length === 0) return;
-    // Before the answer: what is typed meanwhile is compared with this text.
+    await update.mutateAsync({ data: patch, language });
     savedRef.current = data;
-    try {
-      await update.mutateAsync({ data: patch, language });
-    } catch (err) {
-      savedRef.current = { ...savedRef.current, ...undo };
-      throw err;
-    }
+  };
+
+  // One after another: each save has to know what the one before it reached.
+  const running = useRef<Promise<void>>(Promise.resolve());
+  const save = (data: Form) => {
+    running.current = running.current.catch(() => {}).then(() => send(data));
+    return running.current;
   };
 
   const { status } = useAutoSave<Form>({ data: form, onSave: save });

@@ -19,6 +19,8 @@ type Row = Record<string, string | boolean | null>;
 
 let rows: Row[];
 let puts: { body: Row; path: string }[];
+/** Set to keep a save waiting. */
+let putAnswer: Promise<void> | null;
 let originalFetch: typeof fetch;
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
@@ -32,6 +34,7 @@ const texts = (language: string, title: string) => ({
 beforeEach(() => {
   search = "";
   puts = [];
+  putAnswer = null;
   rows = ["en-US", "pl"].flatMap((language) => [
     { ...texts(language, `Trips ${language}`), id: `r-${language}`, source: "remote" },
     { ...texts(language, `Trips ${language}`), id: `d-${language}`, isDirty: true, source: "draft" },
@@ -41,6 +44,7 @@ beforeEach(() => {
     if (init?.method === "PUT") {
       const body = JSON.parse(String(init.body));
       puts.push({ body, path });
+      await putAnswer;
       const language = path.split("/").pop();
       rows = rows.map((row) =>
         row.source === "draft" && row.language === language ? { ...row, ...body } : row,
@@ -114,6 +118,23 @@ describe("text editor", () => {
     await saved();
     expect(puts.at(-1)?.body).toEqual({ shortDesc: "Plan trips" });
     expect(rows[1].shortDesc).toBe("Plan trips");
+  });
+
+  test("a text whose slow save failed goes out with the next one", async () => {
+    let fail = () => {};
+    putAnswer = new Promise((_, reject) => {
+      fail = () => reject(new Error("The connection broke"));
+    });
+    const { user } = renderPage();
+    await user.type(await screen.findByLabelText("Name"), "!");
+    await saved();
+    await user.type(screen.getByLabelText("Subtitle"), " now");
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(puts).toHaveLength(1);
+    putAnswer = null;
+    fail();
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1].body).toEqual({ shortDesc: "Plan trips now", title: "Trips en-US!" });
   });
 
   test("leaving at once saves the last words", async () => {
