@@ -121,7 +121,11 @@ describe("iPhone Duo screenshots", () => {
     await openDuo();
     expect(screen.getByText("Number of screenshots unknown")).toBeTruthy();
 
-    answers[`GET ${LIST}`] = () => json({ screenshots: [shot("a")] });
+    // Slow enough for the page to show its loading state in between.
+    answers[`GET ${LIST}`] = () =>
+      new Promise((done) => {
+        setTimeout(() => done(json({ screenshots: [shot("a")] })), 50);
+      });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("1 of 10 Screenshots")).toBeTruthy();
     const tab = screen.getByRole("tab", { name: "iPhone Duo" });
