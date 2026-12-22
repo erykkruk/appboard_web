@@ -60,7 +60,11 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function renderPage(client = new QueryClient()) {
+// The time the app keeps an answer: see providers.tsx.
+const newClient = () =>
+  new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+
+function renderPage(client = newClient()) {
   render(
     <QueryClientProvider client={client}>
       <TextPage />
@@ -110,6 +114,22 @@ describe("text editor", () => {
     await saved();
     expect(puts.at(-1)?.body).toEqual({ shortDesc: "Plan trips" });
     expect(rows[1].shortDesc).toBe("Plan trips");
+  });
+
+  test("leaving at once saves the last words", async () => {
+    const { user } = renderPage();
+    await user.type(await screen.findByLabelText("Subtitle"), " now");
+    cleanup();
+    await saved();
+    expect(puts.map((p) => p.body)).toEqual([{ shortDesc: "Plan trips now" }]);
+  });
+
+  test("leaving without a change saves nothing", async () => {
+    renderPage();
+    await screen.findByLabelText("Subtitle");
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(puts).toEqual([]);
   });
 
   test("coming back shows the draft of now, not the one from before", async () => {
