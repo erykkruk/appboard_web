@@ -29,6 +29,7 @@ import {
   useReorderScreenshots,
   useUnavailableDisplayTypes,
   useUploadScreenshot,
+  useUploadsInProgress,
   useValidateScreenshot,
   useVersionDetail,
   useVersionScreenshots,
@@ -239,10 +240,9 @@ function VersionScreenshots() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dimensionWarning, setDimensionWarning] = useState<string | null>(null);
   const [fileQueue, setFileQueue] = useState<File[]>([]);
-  const [uploadsInProgress, setUploadsInProgress] = useState(0);
+  const uploadsInProgress = useUploadsInProgress(params.appId, params.versionId);
   const [copyTextToo, setCopyTextToo] = useState(false);
   const uploadDisplayTypeRef = useRef(defaultDevice.key);
-  const duoUploadsRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const currentDeviceKey = activeDeviceKey || defaultDevice.key;
   const currentDevice = devices.find((d) => d.key === currentDeviceKey) ?? defaultDevice;
@@ -409,21 +409,14 @@ function VersionScreenshots() {
     setDimensionWarning(null);
     advanceQueue();
 
-    // Upload immediately to ASC — use mutateAsync so .finally() fires per-call
-    setUploadsInProgress((n) => n + 1);
-    const send = () =>
-      uploadScreenshot.mutateAsync({
+    // Upload immediately to ASC: mutateAsync, so every call reports its error
+    uploadScreenshot
+      .mutateAsync({
         language: activeLang,
         displayType,
         file,
         crop,
-      });
-    // Apple gives an iPhone Duo image its place only once it is processed, so
-    // these go one after another to keep the order the user picked.
-    const isDuo = displayType === IPHONE_DUO_DISPLAY;
-    const upload = isDuo ? duoUploadsRef.current.then(send) : send();
-    if (isDuo) duoUploadsRef.current = upload.catch(() => undefined);
-    upload
+      })
       .catch((err) => {
         const dimensionError = getScreenshotDimensionError(err);
         const message = dimensionError
@@ -433,8 +426,7 @@ function VersionScreenshots() {
             : "Upload failed";
         setUploadError(message);
         if (dimensionError) toast.error(message);
-      })
-      .finally(() => setUploadsInProgress((n) => n - 1));
+      });
   };
 
   const handleCropCancel = () => {
@@ -488,7 +480,7 @@ function VersionScreenshots() {
           }
           if (copied === 0 && !withText) {
             toast.info(
-              `No screenshots copied: ${activeLang} already has screenshots`,
+              `No screenshots were copied from ${sourceLang}. The store may still be processing them, or ${activeLang} already has some. Try again in a few minutes`,
             );
             return;
           }
@@ -648,7 +640,7 @@ function VersionScreenshots() {
 
       {/* Device Tabs */}
       <Tabs
-        defaultValue={defaultDevice.key}
+        value={currentDeviceKey}
         onValueChange={(val) => setActiveDeviceKey(val)}
       >
         <div className="flex items-center justify-between gap-4">

@@ -45,6 +45,7 @@ const json = (body: unknown, status = 200) =>
 let answers: Record<string, () => Answer> = {};
 let requests: string[] = [];
 let copyBody: unknown;
+let client: QueryClient;
 let originalFetch: typeof fetch;
 const errorToast = spyOn(toast, "error");
 const infoToast = spyOn(toast, "info");
@@ -52,6 +53,7 @@ const successToast = spyOn(toast, "success");
 
 beforeEach(() => {
   requests = [];
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   answers = {
     "GET /api/apps/ios-1": () =>
       json({
@@ -82,7 +84,6 @@ afterEach(() => {
 });
 
 async function openDuo() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -119,7 +120,12 @@ describe("iPhone Duo screenshots", () => {
     answers[`GET ${LIST}`] = () => json({ code: "STORE_API_ERROR" }, 502);
     await openDuo();
     expect(screen.getByText("Number of screenshots unknown")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+
+    answers[`GET ${LIST}`] = () => json({ screenshots: [shot("a")] });
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("1 of 10 Screenshots")).toBeTruthy();
+    const tab = screen.getByRole("tab", { name: "iPhone Duo" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
   });
 
   test("names a refused Delete All and reads the list again", async () => {
@@ -181,8 +187,20 @@ describe("iPhone Duo screenshots", () => {
     await waitFor(() => expect(sent()).toBe(1));
     await new Promise((done) => setTimeout(done, 50));
     expect(sent()).toBe(1);
+    const warns = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(warns()).toBe(true);
+
+    // The queue goes on when the page is left and opened again.
+    cleanup();
+    await openDuo();
+    expect(screen.getByRole("button", { name: "Uploading (2)..." })).toBeTruthy();
     release[0]();
     await waitFor(() => expect(sent()).toBe(2));
     release[1]();
+    await waitFor(() => expect(warns()).toBe(false));
   });
 });
