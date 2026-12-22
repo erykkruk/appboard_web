@@ -46,9 +46,21 @@ beforeEach(() => {
       puts.push({ body, path });
       await putAnswer;
       const language = path.split("/").pop();
+      if (!rows.some((row) => row.source === "draft" && row.language === language)) {
+        rows.push({ id: `d-${language}`, isDirty: true, language: String(language), source: "draft" });
+      }
       rows = rows.map((row) =>
         row.source === "draft" && row.language === language ? { ...row, ...body } : row,
       );
+      // The server drops a new language when its last text is cleared.
+      if (Object.values(body).includes("")) {
+        rows = rows.filter(
+          (row) =>
+            row.title ||
+            row.shortDesc ||
+            rows.some((r) => r.source === "remote" && r.language === row.language),
+        );
+      }
       return json({ listing: body });
     }
     if (path === "/api/apps/app-1") {
@@ -100,6 +112,29 @@ describe("text editor", () => {
     expect(await screen.findByRole("button", { name: /^da/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("Trips en-US");
   });
+
+  test("a new language stays open when its last text is cleared", async () => {
+    const { user } = renderPage();
+    await user.type(await screen.findByPlaceholderText("add: de-DE"), "sv{Enter}");
+    await waitFor(() =>
+      expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(""),
+    );
+    puts = [];
+    await user.type(screen.getByLabelText("Name"), "Resor");
+    await saved();
+    await user.clear(screen.getByLabelText("Name"));
+    await waitFor(
+      () => expect(screen.queryAllByRole("button", { name: /^sv/ }).length).toBe(0),
+      { timeout: 3000 },
+    );
+
+    puts = [];
+    await user.type(screen.getByLabelText("Name"), "Smart resa");
+    await saved();
+    expect(puts).toEqual([
+      { body: { title: "Smart resa" }, path: "/api/apps/app-1/listings/sv" },
+    ]);
+  }, 10_000);
 
   test("saves only what was typed, so a newer draft of another field stays", async () => {
     const { user } = renderPage();

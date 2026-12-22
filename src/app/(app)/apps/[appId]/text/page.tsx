@@ -84,11 +84,11 @@ export default function TextPage() {
 
   const searchParams = useSearchParams();
   // Publish links here with the language whose text a person wants to edit.
-  const [picked, setPicked] = useState<string | null>(searchParams.get("language"));
+  const linked = searchParams.get("language");
+  const [language, setLanguage] = useState<string | null>(null);
   // The audit deep-links here with the locale the market is missing.
   const wanted = searchParams.get("add") ?? "";
   const [newLanguage, setNewLanguage] = useState(wanted);
-  const language = picked && byLanguage.has(picked) ? picked : defaultLanguage;
 
   // A brand-new app has no listing row at all. Asking a person for a language
   // code before they can type a title is a wall; en-US is the store default
@@ -112,9 +112,12 @@ export default function TextPage() {
     );
   }
 
-  // Fixed from here on: a language that an assistant adds can come first in the
-  // list, and the editor would jump to it.
-  if (!picked && defaultLanguage) setPicked(defaultLanguage);
+  // Fixed from here on, whatever happens to the list: an assistant can add a
+  // language that comes first, and a new language leaves the list while its only
+  // text is empty.
+  if (!language && defaultLanguage) {
+    setLanguage(linked && byLanguage.has(linked) ? linked : defaultLanguage);
+  }
 
   const addLanguage = async () => {
     const code = newLanguage.trim();
@@ -123,14 +126,16 @@ export default function TextPage() {
       return;
     }
     if (byLanguage.has(code)) {
-      setPicked(code);
+      setLanguage(code);
       return;
     }
     try {
       // An empty draft PUT is how a language is born; the backend seeds it
       // from the store copy when one exists.
       await update.mutateAsync({ data: {}, language: code });
-      setPicked(code);
+      // The draft can have texts already: an assistant may have been faster.
+      await listings.refetch();
+      setLanguage(code);
       setNewLanguage("");
       toast.success(`${code} added as a draft`);
     } catch (err) {
@@ -166,7 +171,7 @@ export default function TextPage() {
             <button
               key={l}
               type="button"
-              onClick={() => setPicked(l)}
+              onClick={() => setLanguage(l)}
               className={cn(
                 "rounded-md border px-2.5 py-1 text-sm",
                 l === language

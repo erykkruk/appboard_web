@@ -283,7 +283,7 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId],
 			});
-			// Publish may be open already: the last words are saved while leaving.
+			// Publish may be open already when a save ends, and it lists these texts.
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "overview"],
 			});
