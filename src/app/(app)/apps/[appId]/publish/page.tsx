@@ -41,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PublishReport } from "@/components/publishing/publish-report";
 import { FlowSteps } from "@/components/flow-steps";
+import { LoadFailed } from "@/components/publish/load-failed";
 import { PublicPublishView } from "@/components/publish/public-publish";
 import { changesByLanguage, TextChanges } from "@/components/publish/text-changes";
 import { useApp } from "@/hooks/use-apps";
@@ -89,7 +90,7 @@ export default function PublishPage() {
   const appId = routeParams.appId;
   const app = useApp(appId);
   const overview = usePublishingOverview(appId);
-  const publish = usePublish(appId);
+  const publish = usePublish(appId, overview);
   const submitForReview = useSubmitForReview(appId);
   const createVersion = useCreateVersion(appId);
   const keepStoreText = useKeepStoreText(appId);
@@ -118,24 +119,22 @@ export default function PublishPage() {
   }
 
   const handlePublish = async () => {
+    // An "Undo" would now write a draft that this publish may not send.
+    toast.dismiss();
     try {
       const result = await publish.mutateAsync(false);
       const report = result.report ?? [];
       setPublishReport(report);
 
-      const total =
-        (result.listings?.published ?? 0) +
-        (result.assets?.published ?? 0) +
-        (result.versionLocalizations?.published ?? 0);
+      // The report counts languages and files, the page counts texts, so the
+      // message leaves the number of published ones to the report.
       const failed = report.filter((r) => r.status === "failed").length;
-
       if (failed > 0) {
-        const published = report.length - failed;
         toast.warning(
-          `Published ${published} change(s), ${failed} failed — see the report below`,
+          `${failed} of ${report.length} could not be published. See the report below.`,
         );
       } else {
-        toast.success(`Published ${total} change(s) to the store`);
+        toast.success("Published to the store");
       }
     } catch (err) {
       setPublishReport([]);
@@ -196,15 +195,9 @@ export default function PublishPage() {
     );
   }
 
-  if (overview.isError) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-6">
-        <p className="text-sm text-muted-foreground">
-          Failed to load publishing overview.
-        </p>
-      </div>
-    );
-  }
+  // Without the app nothing here knows which store it is about.
+  if (!app.data) return <LoadFailed onRetry={app.refetch} />;
+  if (!overview.data) return <LoadFailed onRetry={overview.refetch} />;
 
   const data = overview.data;
   const texts = changesByLanguage(changes);
@@ -294,9 +287,9 @@ export default function PublishPage() {
             <div className="flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 p-3">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
               <p className="text-xs text-muted-foreground">
-                AppBoard pushes your changes to Google Play automatically when you save.
-                Use the <span className="font-medium text-foreground">Managed Publishing</span>{" "}
-                setting in Google Play Console to control when those changes go live.
+                Your changes stay in AppBoard until you publish them here. The{" "}
+                <span className="font-medium text-foreground">Managed Publishing</span>{" "}
+                setting in Google Play Console controls when they go live.
               </p>
             </div>
           </CardContent>
@@ -424,6 +417,11 @@ export default function PublishPage() {
             disabled={publish.isPending}
             keepStoreText={keepStoreText}
             languages={texts}
+            newLanguageHint={
+              isIos
+                ? "The App Store version does not have this language yet, so the store will refuse these texts. Add the language to the version first, under Languages."
+                : undefined
+            }
             platform={isIos ? "ios" : "android"}
             versionHref={version && `/apps/${appId}/versions/${version.id}`}
           />

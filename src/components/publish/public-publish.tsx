@@ -6,7 +6,12 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 
 import { FlowSteps } from "@/components/flow-steps";
-import { fieldLabel, TextChanges } from "@/components/publish/text-changes";
+import { LoadFailed } from "@/components/publish/load-failed";
+import {
+  fieldLabel,
+  inStoreOrder,
+  TextChanges,
+} from "@/components/publish/text-changes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +25,7 @@ function changesAsText(platform: Platform, diffs: ListingDiff[]): string {
     .map((d) =>
       [
         `== ${d.language} ==`,
-        ...d.fields.map(
+        ...inStoreOrder(platform, d.fields).map(
           (f) => `${fieldLabel(platform, f.field)}:\n${f.newValue ?? ""}`,
         ),
       ].join("\n\n"),
@@ -32,10 +37,10 @@ function csvCell(value: string | null): string {
   return `"${(value ?? "").replace(/"/g, '""')}"`;
 }
 
-function changesAsCsv(diffs: ListingDiff[]): string {
+function changesAsCsv(platform: Platform, diffs: ListingDiff[]): string {
   const rows = [["language", "field", "store value", "new value"].join(",")];
   for (const d of diffs) {
-    for (const f of d.fields) {
+    for (const f of inStoreOrder(platform, d.fields)) {
       rows.push(
         [d.language, f.field, csvCell(f.oldValue), csvCell(f.newValue)].join(","),
       );
@@ -81,7 +86,7 @@ export function PublicPublishView({
   storeType?: string;
 }) {
   const diffs = useListingDiffs(appId);
-  const markPublished = useMarkPublished(appId);
+  const markPublished = useMarkPublished(appId, diffs);
   const keepStoreText = useKeepStoreText(appId);
   const list = useMemo(() => diffs.data ?? [], [diffs.data]);
   const changed = list.reduce((n, d) => n + d.fields.length, 0);
@@ -97,6 +102,8 @@ export function PublicPublishView({
       </div>
     );
   }
+
+  if (!diffs.data) return <LoadFailed onRetry={diffs.refetch} />;
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 p-6 max-md:p-4">
@@ -124,7 +131,7 @@ export function PublicPublishView({
               onClick={() =>
                 download(
                   `${appName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-listing-changes.csv`,
-                  changesAsCsv(list),
+                  changesAsCsv(platform, list),
                 )
               }
             >
@@ -158,8 +165,11 @@ export function PublicPublishView({
             </div>
             <Button
               size="sm"
-              disabled={markPublished.isPending}
-              onClick={() =>
+              // The text being thrown out must not count as pasted.
+              disabled={markPublished.isPending || keepStoreText.isPending}
+              onClick={() => {
+                // An "Undo" would now bring a text back into a closed list.
+                toast.dismiss();
                 markPublished.mutate(undefined, {
                   onError: (err) =>
                     toast.error(
@@ -171,8 +181,8 @@ export function PublicPublishView({
                     toast.success(
                       `Marked ${r.published} language${r.published === 1 ? "" : "s"} as live in the store`,
                     ),
-                })
-              }
+                });
+              }}
             >
               <Check className="mr-1.5 h-3.5 w-3.5" />
               I pasted it into the store

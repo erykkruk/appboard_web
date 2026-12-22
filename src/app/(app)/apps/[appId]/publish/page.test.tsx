@@ -24,6 +24,10 @@ let drafts: Record<string, string>;
 let withDiffs: boolean;
 let versionChange: Change | null;
 let putStatus: number;
+/** Set to keep a save waiting. */
+let putAnswer: Promise<void> | null;
+let overviewStatus: number;
+let versions: { id: string; isEditable: boolean }[];
 let requests: { body?: unknown; method: string; path: string }[];
 let originalFetch: typeof fetch;
 
@@ -66,6 +70,9 @@ beforeEach(() => {
   withDiffs = true;
   versionChange = null;
   putStatus = 200;
+  putAnswer = null;
+  overviewStatus = 200;
+  versions = [{ id: "v-1", isEditable: true }];
   requests = [];
   originalFetch = globalThis.fetch;
   globalThis.fetch = (async (path: string, init?: RequestInit) => {
@@ -82,11 +89,19 @@ beforeEach(() => {
         },
       });
     }
-    if (path.endsWith("/publishing/overview")) return json(overview());
+    if (path.endsWith("/publishing/overview")) return json(overview(), overviewStatus);
+    if (method === "POST" && path.endsWith("/publishing/publish")) {
+      drafts = { ...STORE };
+      return json({
+        listings: { published: 1 },
+        report: [{ kind: "listing", ref: "en-US", status: "published" }],
+      });
+    }
     if (path.endsWith("/publishing/versions")) {
-      return json({ versions: [{ id: "v-1", isEditable: true }] });
+      return json({ versions });
     }
     if (method === "PUT" && path === "/api/apps/app-1/listings/en-US") {
+      await putAnswer;
       if (putStatus !== 200) {
         return json({ code: "X", data: { info: "The draft was not saved" } }, putStatus);
       }
@@ -143,7 +158,7 @@ describe("publish page of a connected app", () => {
         path: "/api/apps/app-1/listings/en-US",
       },
     ]);
-    expect(await screen.findByText("Change removed")).toBeInTheDocument();
+    expect(await screen.findByText("Change removed: Subtitle, en-US")).toBeInTheDocument();
   });
 
   test("Undo brings the dropped text back", async () => {
@@ -173,7 +188,7 @@ describe("publish page of a connected app", () => {
 
     expect(await screen.findByText("No pending listing changes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All changes published" })).toBeDisabled();
-    expect(await screen.findByText("Change removed")).toBeInTheDocument();
+    expect(await screen.findByText("Change removed: Subtitle, en-US")).toBeInTheDocument();
   });
 
   test("a change of the version editor leads there", async () => {
@@ -188,6 +203,84 @@ describe("publish page of a connected app", () => {
     const link = await screen.findByRole("link", { name: "Open the version editor" });
     expect(link).toHaveAttribute("href", "/apps/app-1/versions/v-1");
     expect(screen.getByText("3 changes in 2 languages, not in the store yet.")).toBeInTheDocument();
+  });
+
+  test("Publish sends the texts on the screen", async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Publish to App Store" }));
+
+    expect(await screen.findByText("Published to the store")).toBeInTheDocument();
+    expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual([
+      "/api/apps/app-1/publishing/publish",
+    ]);
+  });
+
+  test("a text that nobody has read is shown first, not published", async () => {
+    const user = renderPage();
+    const button = await screen.findByRole("button", { name: "Publish to App Store" });
+    drafts.title = "Written by an assistant meanwhile";
+    await user.click(button);
+
+    expect(
+      await screen.findByText("There are new changes. Read them, then try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Written by an assistant meanwhile")).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+
+    await user.click(button);
+    expect(await screen.findByText("Published to the store")).toBeInTheDocument();
+  });
+
+  test("nothing is published while a text is being thrown out", async () => {
+    let answer = () => {};
+    putAnswer = new Promise((resolve) => {
+      answer = () => resolve();
+    });
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", keepSubtitle));
+    const button = screen.getByRole("button", { name: "Publish to App Store" });
+    expect(button).toBeDisabled();
+    answer();
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  test("a reload that fails keeps the list on the screen", async () => {
+    const user = renderPage();
+    const button = await screen.findByRole("button", { name: "Publish to App Store" });
+    overviewStatus = 500;
+    await user.click(button);
+
+    expect(
+      await screen.findByText("Could not check for new changes. Try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Subtitle")).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
+
+  test("a page that could not load can be tried again", async () => {
+    overviewStatus = 500;
+    const user = renderPage();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    overviewStatus = 200;
+    await user.click(again);
+    expect(await screen.findByText(/^2 changes in 1 language/)).toBeInTheDocument();
+  });
+
+  test("the version that can still change is the one to edit", async () => {
+    versions = [
+      { id: "v-old", isEditable: false },
+      { id: "v-1", isEditable: true },
+    ];
+    versionChange = {
+      diffs: [{ field: "keywords", newValue: "reise", oldValue: "", source: "version" }],
+      fields: ["keywords"],
+      language: "de-DE",
+    };
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Open the version editor" })).toHaveAttribute(
+      "href",
+      "/apps/app-1/versions/v-1",
+    );
   });
 
   test("an older backend without the texts: the names of the fields", async () => {

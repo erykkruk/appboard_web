@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
 import { storeDisplayType } from "@/lib/screenshot-editor";
@@ -43,15 +48,36 @@ export function usePublishingOverview(appId: string) {
 	});
 }
 
-export function usePublish(appId: string) {
+/** The query behind the changes that are on the screen. */
+export type ShownChanges = Pick<UseQueryResult<unknown>, "data" | "refetch">;
+
+/**
+ * Stops a publish when the changes are not the ones on the screen any more: an
+ * assistant can save a draft while a person still reads. Data that is the same
+ * keeps its identity when it is read again.
+ */
+export async function assertStillShown(shown: ShownChanges) {
+	const { data, isError } = await shown.refetch();
+	if (isError) {
+		throw new Error("Could not check for new changes. Try again.");
+	}
+	if (data !== shown.data) {
+		throw new Error("There are new changes. Read them, then try again.");
+	}
+}
+
+export function usePublish(appId: string, shown: ShownChanges) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (submitForReview?: boolean) =>
-			api.publishing.publish(appId, submitForReview),
+		mutationFn: async (submitForReview?: boolean) => {
+			await assertStillShown(shown);
+			return api.publishing.publish(appId, submitForReview);
+		},
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
 			queryClient.invalidateQueries({ queryKey: ["assets", appId] });
+			// Returned, so nothing can be thrown out of a list that is already live.
+			return queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 		},
 	});
 }

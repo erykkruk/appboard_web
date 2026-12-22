@@ -85,10 +85,40 @@ describe("TextChanges", () => {
 		expect(screen.getByText("Two").previousElementSibling).toHaveTextContent("-");
 	});
 
+	test("a line that was rewritten in part marks the words that changed", () => {
+		renderChanges([
+			diff({
+				field: "fullDesc",
+				newValue: "Intro\nEvery ticket and reservation in one place",
+				oldValue: "Intro\nEvery ticket and booking in one place",
+			}),
+		]);
+		expect(screen.getByText("booking")).toHaveClass("line-through");
+		const added = screen.getByText("reservation");
+		expect(added).toHaveClass("bg-green-500/30");
+		expect(added.parentElement).toHaveTextContent(
+			"Every ticket and reservation in one place",
+		);
+	});
+
+	test("a field with a draft in both places says which text is sent", () => {
+		renderChanges([
+			diff({ field: "fullDesc" }),
+			diff({ field: "description", source: "version" }),
+			diff({ field: "keywords" }),
+		]);
+		expect(screen.getByText("Description")).toBeInTheDocument();
+		expect(screen.getByText("Description (version editor)")).toBeInTheDocument();
+		expect(screen.getAllByText(/The store gets that one/)).toHaveLength(1);
+	});
+
 	test("a text over the limit is marked", () => {
-		renderChanges([diff({ newValue: "x".repeat(31) })]);
-		expect(screen.getByText("31/30")).toHaveClass("text-red-500");
-		expect(screen.getByText(/^1 character too long/)).toBeInTheDocument();
+		for (const platform of ["ios", "android"] as const) {
+			renderChanges([diff({ newValue: "x".repeat(31) })], { platform });
+			expect(screen.getByText("31/30")).toHaveClass("text-red-500");
+			expect(screen.getByText(/^1 character too long/)).toBeInTheDocument();
+			cleanup();
+		}
 	});
 
 	test("a field without a known limit shows no counter", () => {
@@ -102,7 +132,7 @@ describe("TextChanges", () => {
 			diff({ field: "keywords" }),
 			diff({ field: "title" }),
 		]);
-		const labels = ["Name", "Keyword field", "Description"].map((text) =>
+		const labels = ["Name", "Keyword field", "Description (version editor)"].map((text) =>
 			screen.getByText(text),
 		);
 		for (const [index, label] of labels.slice(1).entries()) {
@@ -118,10 +148,10 @@ describe("TextChanges", () => {
 		await user.click(
 			screen.getByRole("button", { name: "Keep the store text: Name, en-US" }),
 		);
-		expect(keep).toHaveBeenCalledWith("en-US", change);
+		expect(keep).toHaveBeenCalledWith("en-US", change, "Name, en-US");
 		expect(screen.getByRole("link", { name: "Edit Name, en-US" })).toHaveAttribute(
 			"href",
-			"/apps/app-1/text",
+			"/apps/app-1/text?language=en-US",
 		);
 	});
 
@@ -137,7 +167,8 @@ describe("TextChanges", () => {
 		renderChanges([
 			diff({ oldValue: null }),
 			diff({ field: "keywords", newValue: "a,b", oldValue: null }),
-		]);
+		], { newLanguageHint: "Add it first" });
+		expect(screen.getByText("Add it first")).toBeInTheDocument();
 		expect(screen.getByText("new language")).toBeInTheDocument();
 		expect(keepButton()).toBeNull();
 	});

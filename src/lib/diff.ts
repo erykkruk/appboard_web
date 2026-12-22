@@ -103,7 +103,9 @@ function diffTokens(
 			push("equal", oldTokens[i - 1]);
 			i--;
 			j--;
-		} else if (table[i - 1][j] >= table[i][j - 1]) {
+		} else if (table[i - 1][j] > table[i][j - 1]) {
+			// On a tie the new token is taken first: this walks backwards, so the
+			// old text ends up above the new one.
 			push("removed", oldTokens[i - 1]);
 			i--;
 		} else {
@@ -157,6 +159,31 @@ export function lineDiff(oldText: string, newText: string): DiffSegment[] {
 	const oldLines = oldText.split(/\r?\n/);
 	const newLines = newText.split(/\r?\n/);
 	return diffTokens(oldLines, newLines, "\n");
+}
+
+/** Below this share of unchanged text, marking single words is only noise. */
+const MIN_SHARED_TEXT = 0.5;
+
+/**
+ * The words that differ between a removed line and the line that replaced it,
+ * or null when the two have too little in common to compare them word by word.
+ */
+export function changedWords(
+	oldLine: string,
+	newLine: string,
+): { added: DiffSegment[]; removed: DiffSegment[] } | null {
+	const segments = wordDiff(oldLine, newLine);
+	const shared = segments.reduce(
+		(sum, s) => (s.type === "equal" ? sum + s.value.length : sum),
+		0,
+	);
+	if (shared < Math.max(oldLine.length, newLine.length) * MIN_SHARED_TEXT) {
+		return null;
+	}
+	return {
+		added: segments.filter((s) => s.type !== "removed"),
+		removed: segments.filter((s) => s.type !== "added"),
+	};
 }
 
 /**

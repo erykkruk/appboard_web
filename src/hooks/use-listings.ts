@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { assertStillShown, type ShownChanges } from "@/hooks/use-publishing";
 import { api } from "@/lib/api";
 import type { ListingDiffField } from "@/lib/types";
 
@@ -15,6 +16,8 @@ export function useListingList(appId: string) {
 		enabled: !!appId,
 		queryFn: () => api.listings.list(appId),
 		queryKey: ["listings", appId, "list"],
+		// The editors start from this list, and an assistant writes drafts too.
+		refetchOnMount: "always",
 	});
 }
 
@@ -77,6 +80,9 @@ export function useUpdateListing(appId: string) {
 	});
 }
 
+/** How long a text that was thrown out can be brought back. */
+const UNDO_MS = 15_000;
+
 /**
  * Throws one drafted text out: the draft gets the store's text back, so there
  * is nothing left to publish for that field. The endpoint takes no null; an
@@ -103,15 +109,22 @@ export function useKeepStoreText(appId: string) {
 		}
 	};
 
-	const keep = async (language: string, change: ListingDiffField) => {
+	/** `label` names the text in the message: two of them can stand there. */
+	const keep = async (
+		language: string,
+		change: ListingDiffField,
+		label: string,
+	) => {
 		if (!(await write(language, change.field, change.oldValue))) return;
 		// The dropped text exists nowhere else, and a phone has no text editor
-		// to type it back.
-		toast.success("Change removed", {
+		// to type it back. So the way back stays longer than a normal message.
+		toast.success(`Change removed: ${label}`, {
 			action: {
 				label: "Undo",
 				onClick: () => write(language, change.field, change.newValue),
 			},
+			classNames: { actionButton: "max-md:h-11!" },
+			duration: UNDO_MS,
 		});
 	};
 
@@ -127,18 +140,25 @@ export function useKeepStoreText(appId: string) {
  * The way out for an app without a store API: after the text is pasted into
  * the store by hand, this closes the drafts and records the change, so the
  * diff empties, History fills, the rank chart gets its marker and the draft
- * reminder stops.
+ * reminder stops. `shown` is the query with the changes on the screen.
  */
-export function useMarkPublished(appId: string) {
+export function useMarkPublished(appId: string, shown: ShownChanges) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: () => api.listings.markPublished(appId),
+		mutationFn: async () => {
+			await assertStillShown(shown);
+			return api.listings.markPublished(appId);
+		},
 		onSuccess: () => {
-			for (const key of ["listings", "listing-diffs", "history"]) {
+			for (const key of ["listings", "history"]) {
 				queryClient.invalidateQueries({ queryKey: [key, appId] });
 			}
 			// Rank chart annotations live under the tracking prefix.
 			queryClient.invalidateQueries({ queryKey: ["apps", appId, "tracking"] });
+			// Returned, so nothing can be thrown out of a list that is already live.
+			return queryClient.invalidateQueries({
+				queryKey: ["listing-diffs", appId],
+			});
 		},
 	});
 }

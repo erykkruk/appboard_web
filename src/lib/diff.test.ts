@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { computeDiff, lineDiff, tokenize, wordDiff } from "./diff";
+import { changedWords, computeDiff, lineDiff, tokenize, wordDiff } from "./diff";
 
 describe("tokenize", () => {
 	test("splits text preserving whitespace chunks", () => {
@@ -179,5 +179,37 @@ describe("segment merging", () => {
 		for (let i = 1; i < segments.length; i++) {
 			expect(segments[i].type).not.toBe(segments[i - 1].type);
 		}
+	});
+});
+
+describe("order of a replaced text", () => {
+	test("the old line stands above the new one", () => {
+		expect(lineDiff("a\nold\nb", "a\nnew\nb").map((s) => s.type)).toEqual([
+			"equal",
+			"removed",
+			"added",
+			"equal",
+		]);
+	});
+});
+
+describe("changedWords", () => {
+	test("each line keeps its own words, with the changed ones apart", () => {
+		expect(changedWords("one booking in here", "one reservation in here")).toEqual({
+			added: [
+				{ type: "equal", value: "one " },
+				{ type: "added", value: "reservation" },
+				{ type: "equal", value: " in here" },
+			],
+			removed: [
+				{ type: "equal", value: "one " },
+				{ type: "removed", value: "booking" },
+				{ type: "equal", value: " in here" },
+			],
+		});
+	});
+
+	test("two different lines are not compared word by word", () => {
+		expect(changedWords("Works offline", "Share the plan with friends")).toBeNull();
 	});
 });

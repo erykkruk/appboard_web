@@ -58,7 +58,7 @@ const IOS_FIELDS: ListingFieldSpec[] = [
 ];
 
 const ANDROID_FIELDS: ListingFieldSpec[] = [
-  { key: "title", label: "Title", maxLength: 50, hint: "Strongest ranking field." },
+  { key: "title", label: "Title", maxLength: 30, hint: "Strongest ranking field." },
   {
     key: "shortDesc",
     label: "Short description",

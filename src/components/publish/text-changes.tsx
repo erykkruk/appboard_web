@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AlertCircle, Copy, Loader2, Pencil, RotateCcw } from "lucide-react";
+import { useMemo } from "react";
 
 import { InlineDiff } from "@/components/diff/inline-diff";
 import { Badge } from "@/components/ui/badge";
@@ -33,9 +34,10 @@ const LISTING_FIELD: Record<string, string> = {
   subtitle: "shortDesc",
 };
 
+const listingField = (field: string) => LISTING_FIELD[field] ?? field;
+
 function fieldSpec(platform: Platform, field: string) {
-  const key = LISTING_FIELD[field] ?? field;
-  return listingFieldsFor(platform).find((f) => f.key === key);
+  return listingFieldsFor(platform).find((f) => f.key === listingField(field));
 }
 
 /** The name the store console uses for a field, so the paste matches the form. */
@@ -44,7 +46,7 @@ export function fieldLabel(platform: Platform, field: string): string {
 }
 
 /** The order of the store's own form: the short texts come before the long one. */
-function inStoreOrder(platform: Platform, fields: TextChange[]): TextChange[] {
+export function inStoreOrder(platform: Platform, fields: TextChange[]): TextChange[] {
   const specs = listingFieldsFor(platform);
   const position = ({ field }: TextChange) => {
     const spec = fieldSpec(platform, field);
@@ -79,19 +81,28 @@ interface TextChangesProps {
   disabled: boolean;
   keepStoreText: ReturnType<typeof useKeepStoreText>;
   languages: LanguageChanges[];
+  /** What a person has to know before a language the store does not have. */
+  newLanguageHint?: string;
   onCopy?: (text: string, label: string) => void;
   platform: Platform;
   versionHref?: string;
 }
 
 /** Old and new text of every pending change, one card per language. */
-export function TextChanges({ languages, ...row }: TextChangesProps) {
+export function TextChanges({
+  languages,
+  newLanguageHint,
+  ...row
+}: TextChangesProps) {
   return (
     <>
       {languages.map(({ fields, language }) => {
         // Both stores require a title, so a language without one in the store
         // is not in the store yet and has no text to go back to.
         const isNew = fields.some((f) => f.field === "title" && !f.oldValue);
+        const inVersionEditor = fields
+          .filter((f) => f.source === "version")
+          .map((f) => listingField(f.field));
         return (
           <Card key={language} className="max-md:gap-4 max-md:py-4">
             <CardHeader className="max-md:px-4">
@@ -105,11 +116,18 @@ export function TextChanges({ languages, ...row }: TextChangesProps) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6 max-md:px-4">
+              {isNew && newLanguageHint && (
+                <p className="text-amber-500 text-sm">{newLanguageHint}</p>
+              )}
               {inStoreOrder(row.platform, fields).map((change, index) => (
                 <ChangeRow
                   key={`${change.field}-${index}`}
                   change={change}
                   isNewLanguage={isNew}
+                  isReplaced={
+                    change.source === "listing" &&
+                    inVersionEditor.includes(change.field)
+                  }
                   language={language}
                   {...row}
                 />
@@ -130,22 +148,29 @@ function ChangeRow({
   change,
   disabled,
   isNewLanguage,
+  isReplaced,
   keepStoreText,
   language,
   onCopy,
   platform,
   versionHref,
-}: Omit<TextChangesProps, "languages"> & {
+}: Omit<TextChangesProps, "languages" | "newLanguageHint"> & {
   change: TextChange;
   isNewLanguage: boolean;
+  /** The version editor has a draft for the same field, which is sent last. */
+  isReplaced: boolean;
   language: string;
 }) {
-  const label = fieldLabel(platform, change.field);
+  const inVersionEditor = change.source === "version";
+  const label = `${fieldLabel(platform, change.field)}${inVersionEditor ? " (version editor)" : ""}`;
   const limit = fieldSpec(platform, change.field)?.maxLength;
   const newText = change.newValue ?? "";
   const tooLongBy = limit === undefined ? 0 : newText.length - limit;
-  const { segments, mode } = computeDiff(change.oldValue ?? "", newText);
-  const inVersionEditor = change.source === "version";
+  // Kept, because comparing two long texts again on every click is slow.
+  const { segments, mode } = useMemo(
+    () => computeDiff(change.oldValue ?? "", newText),
+    [change.oldValue, newText],
+  );
   // Screen readers list the buttons without the row they stand in.
   const which = `${label}, ${language}`;
 
@@ -180,23 +205,30 @@ function ChangeRow({
       </div>
       <div className="rounded-md border bg-muted/30 p-3 font-mono text-sm">
         {!change.oldValue ? (
-          <span className="rounded bg-green-500/20 px-0.5 text-green-400 whitespace-pre-wrap wrap-anywhere">
-            {newText}
-          </span>
+          <p dir="auto">
+            <span className="rounded bg-green-500/20 px-0.5 text-green-400 whitespace-pre-wrap wrap-anywhere">
+              {newText}
+            </span>
+          </p>
         ) : mode === "line" ? (
-          <InlineDiff segments={segments} mode="line-by-line" className="wrap-anywhere" />
+          <InlineDiff
+            segments={segments}
+            mode="line-by-line"
+            markWords
+            className="wrap-anywhere"
+          />
         ) : (
           // Each text on its own line: whoever approves it reads it whole.
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
             <dt className="text-muted-foreground">Store</dt>
-            <dd>
+            <dd dir="auto">
               <InlineDiff
                 segments={segments.filter((s) => s.type !== "added")}
                 className="wrap-anywhere"
               />
             </dd>
             <dt className="text-muted-foreground">New</dt>
-            <dd>
+            <dd dir="auto">
               {newText ? (
                 <InlineDiff
                   segments={segments.filter((s) => s.type !== "removed")}
@@ -215,6 +247,17 @@ function ChangeRow({
           {tooLongBy} character{tooLongBy === 1 ? "" : "s"} too long. The store will refuse this text.
         </p>
       )}
+      {isReplaced && (
+        <p className="flex items-center gap-1 text-amber-500 text-xs">
+          <AlertCircle className="h-3 w-3 shrink-0" />
+          The version editor has its own text for this field. The store gets that one.
+        </p>
+      )}
+      {inVersionEditor && (
+        <p className="text-muted-foreground text-xs md:hidden">
+          To change or remove this text, open this page on a computer.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {!inVersionEditor && !isNewLanguage && (
           <Button
@@ -222,7 +265,7 @@ function ChangeRow({
             size="sm"
             aria-label={`Keep the store text: ${which}`}
             disabled={disabled || keepStoreText.isPending}
-            onClick={() => keepStoreText.keep(language, change)}
+            onClick={() => keepStoreText.keep(language, change, which)}
           >
             {keepStoreText.isWriting(language, change.field) ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -236,7 +279,11 @@ function ChangeRow({
           <Button variant="ghost" size="sm" className="max-md:hidden" asChild>
             <Link
               aria-label={inVersionEditor ? undefined : `Edit ${which}`}
-              href={inVersionEditor && versionHref ? versionHref : `/apps/${appId}/text`}
+              href={
+                inVersionEditor && versionHref
+                  ? versionHref
+                  : `/apps/${appId}/text?${new URLSearchParams({ language })}`
+              }
             >
               <Pencil className="h-3.5 w-3.5" />
               {inVersionEditor ? "Open the version editor" : "Edit"}
