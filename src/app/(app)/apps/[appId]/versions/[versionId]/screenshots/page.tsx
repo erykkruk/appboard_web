@@ -474,8 +474,20 @@ function VersionScreenshots() {
       },
       {
         onSuccess: ({ copied, results }) => {
-          if (results?.some((result) => result.error)) {
-            toast.error(`Failed to copy from ${sourceLang}`);
+          const problems = (results ?? [])
+            .map((result) => result.error)
+            .filter(Boolean)
+            .join("; ");
+          if (problems) {
+            const done = [
+              ...(copied > 0 ? [`${copied} screenshot(s)`] : []),
+              ...(withText ? ["the text metadata"] : []),
+            ].join(" and ");
+            toast.error(
+              done
+                ? `Copied ${done} from ${sourceLang}. Not copied: ${problems}`
+                : `Failed to copy from ${sourceLang}: ${problems}`,
+            );
             return;
           }
           if (copied === 0 && !withText) {
@@ -490,8 +502,8 @@ function VersionScreenshots() {
               : `Copied ${copied} screenshot(s) from ${sourceLang}`,
           );
         },
-        onError: () => {
-          toast.error(`Failed to copy from ${sourceLang}`);
+        onError: (err) => {
+          toast.error(`Failed to copy from ${sourceLang}: ${err.message}`);
         },
       },
     );
@@ -524,9 +536,9 @@ function VersionScreenshots() {
   const { versionString, state } = detail.data;
   const isUploading = uploadsInProgress > 0;
   const count = currentScreenshots.length;
+  const unavailableReason = unavailable.data?.get(currentDeviceKey);
   const isListUnavailable =
-    screenshots.isLoadingError ||
-    (unavailable.data ?? []).includes(currentDeviceKey);
+    screenshots.isLoadingError || unavailableReason !== undefined;
   const hasLanguage = !!activeLang;
 
   return (
@@ -721,6 +733,9 @@ function VersionScreenshots() {
                         The store did not return the {device.label}{" "}
                         screenshots. Any you already have there are not shown.
                       </p>
+                      {unavailableReason && (
+                        <p className="mt-1 text-xs">{unavailableReason}</p>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"

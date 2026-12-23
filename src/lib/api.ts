@@ -102,6 +102,7 @@ import type {
 	SceneData,
 	ScreenshotDimensionErrorData,
 	ScreenshotScene,
+	ScreenshotsCopyOutcome,
 	ScreenshotValidationResult,
 	SettingRow,
 	Settings,
@@ -844,7 +845,7 @@ export const api = {
 			locale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string }>(
+			fetchApi<{ added: boolean; language: string } & ScreenshotsCopyOutcome>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations`,
 				{
 					body: JSON.stringify({
@@ -861,7 +862,13 @@ export const api = {
 			sourceLocale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string; translated: boolean }>(
+			fetchApi<
+				{
+					added: boolean;
+					language: string;
+					translated: boolean;
+				} & ScreenshotsCopyOutcome
+			>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations/translate`,
 				{
 					body: JSON.stringify({
@@ -940,19 +947,17 @@ export const api = {
 				{ body: formData, headers: {}, method: "POST" },
 			);
 		},
-		publish: (appId: string, submitForReview?: boolean) =>
+		publish: (
+			appId: string,
+			options: { skipLeftovers?: boolean; submitForReview?: boolean } = {},
+		) =>
 			fetchApi<PublishResult>(`/api/apps/${appId}/publishing/publish`, {
-				body: JSON.stringify(submitForReview ? { submitForReview: true } : {}),
+				body: JSON.stringify(options),
 				method: "POST",
 			}),
 		publishLocalizations: (appId: string, versionId: string) =>
 			fetchApi<PublishLocalizationsResult>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/publish-localizations`,
-				{ method: "POST" },
-			),
-		publishAllLocalizations: (appId: string) =>
-			fetchApi<PublishLocalizationsResult>(
-				`/api/apps/${appId}/publishing/publish-localizations`,
 				{ method: "POST" },
 			),
 		reorderScreenshots: (

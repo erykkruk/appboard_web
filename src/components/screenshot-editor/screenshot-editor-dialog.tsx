@@ -1070,7 +1070,9 @@ export function ScreenshotEditorDialog({
 			if (dimErr) {
 				toast.error(buildDimensionMessage(dimErr));
 			} else {
-				toast.error("Failed to upload the screenshot");
+				toast.error(
+					`Failed to upload the screenshot: ${err instanceof Error ? err.message : "no answer"}`,
+				);
 			}
 		}
 	};

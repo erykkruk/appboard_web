@@ -41,7 +41,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-24",
     changes: [
       "Publishing to the App Store now tells you when Apple refused a change, for which language and why. The refused text stays in your draft, so you can correct it and publish again. Before, it could show as published although it never reached App Store Connect",
-      "Push to App Store in the app header sends every pending text, including the ones edited outside the version editor",
+      "Push to App Store in the app header also sends the texts edited outside the version editor. Texts you saved there before this update stay on the Publish page, because the store may have newer ones by now: compare them there first",
+      "App Store apps: before you see the text in the store, AppBoard reads it again from App Store Connect (at most every 10 minutes). Texts changed there no longer hide behind an old copy, and Sync All is not needed for them. Google Play texts are still read when you press Sync All",
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
       "If you edited the same field in Text & keywords and in the version editor, the store gets the later edit",
       "A failed app audit shows the reason instead of [object Object]",

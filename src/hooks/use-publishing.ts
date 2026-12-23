@@ -61,7 +61,7 @@ export function usePublish(appId: string, assertRead: () => Promise<void>) {
 			assertNoDraftSave(queryClient, appId);
 			// An "Undo" would now write a draft that this publish may not send.
 			toast.dismiss();
-			return api.publishing.publish(appId, submitForReview);
+			return api.publishing.publish(appId, { submitForReview });
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
@@ -116,13 +116,22 @@ export function useVersionScreenshots(appId: string, versionId: string) {
 	});
 }
 
-/** Display types missing from the list above because the store did not answer. */
+/**
+ * Display types missing from the list above because the store did not answer,
+ * each with the reason ("" when the backend does not give one).
+ */
 export function useUnavailableDisplayTypes(appId: string, versionId: string) {
 	return useQuery({
 		enabled: !!appId && !!versionId,
 		queryFn: () => api.publishing.versionScreenshots(appId, versionId),
 		queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
-		select: (result) => result.unavailableDisplayTypes ?? [],
+		select: (result) =>
+			new Map(
+				(result.unavailableDisplayTypes ?? []).map((displayType) => [
+					displayType,
+					result.unavailableReasons?.[displayType] ?? "",
+				]),
+			),
 	});
 }
 

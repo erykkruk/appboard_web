@@ -33,7 +33,7 @@ import {
   useVersionDetail,
   useVersionScreenshots,
 } from "@/hooks/use-publishing";
-import { APP_STORE_LANGUAGES } from "@/lib/types";
+import { APP_STORE_LANGUAGES, type ScreenshotsCopyOutcome } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STATE_COLORS: Record<string, string> = {
@@ -123,6 +123,15 @@ export default function LanguagesPage() {
       copyScreenshotsMode === "copy" && copyScreenshotsFrom
         ? copyScreenshotsFrom
         : undefined;
+    const reportCopy = ({
+      screenshotsCopyError,
+      screenshotsCopyReason,
+    }: ScreenshotsCopyOutcome) => {
+      if (screenshotsCopyError)
+        toast.error(
+          `Not every screenshot was copied${screenshotsCopyReason ? `: ${screenshotsCopyReason}` : ""}`,
+        );
+    };
     try {
       if (translateEnabled && sourceLocale) {
         const result = await addWithTranslation.mutateAsync({
@@ -139,12 +148,14 @@ export default function LanguagesPage() {
             `Added ${getLanguageLabel(selectedLocale)} (no text to translate)`,
           );
         }
+        reportCopy(result);
       } else {
-        await addLocalization.mutateAsync({
+        const result = await addLocalization.mutateAsync({
           locale: selectedLocale,
           copyScreenshotsFrom: screenshotSource,
         });
         toast.success(`Added ${getLanguageLabel(selectedLocale)}`);
+        reportCopy(result);
       }
       setSelectedLocale("");
       setTranslateEnabled(false);

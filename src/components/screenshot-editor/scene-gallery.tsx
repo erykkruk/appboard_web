@@ -60,12 +60,14 @@ export function SceneGallery({
 		setExporting({ done: 0, total: filtered.length });
 		let uploaded = 0;
 		let failed = 0;
+		let reason = "";
 		// Sequential on purpose: uploads hit store rate limits when parallelized,
 		// and the progress counter stays meaningful.
 		for (const row of filtered) {
 			const blob = await exportSceneToPng(row.scene);
 			if (!blob) {
 				failed += 1;
+				reason ||= "the picture could not be drawn, check its remote images (CORS)";
 			} else {
 				const safeName = row.name.replace(/\s+/g, "-").toLowerCase();
 				const file = new File(
@@ -89,8 +91,9 @@ export function SceneGallery({
 						await uploadScreenshot.mutateAsync({ displayType, file, language });
 					}
 					uploaded += 1;
-				} catch {
+				} catch (err) {
 					failed += 1;
+					reason ||= err instanceof Error ? err.message : "no answer";
 				}
 			}
 			setExporting((prev) =>
@@ -104,7 +107,7 @@ export function SceneGallery({
 			);
 		} else {
 			toast.error(
-				`Uploaded ${uploaded}, failed ${failed} — check remote images (CORS) and store screenshot limits`,
+				`Uploaded ${uploaded}, failed ${failed}: ${reason}`,
 			);
 		}
 	};

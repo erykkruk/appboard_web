@@ -313,6 +313,8 @@ export interface ListingDiffField {
 }
 
 export interface ListingDiff {
+	/** The store has no texts in this language. */
+	isNewLanguage?: boolean;
 	language: string;
 	fields: ListingDiffField[];
 }
@@ -512,15 +514,21 @@ export interface PublishingDiff extends ListingDiffField {
 	source: "listing" | "version";
 }
 
+export interface PendingListingChange {
+	/** Missing while the backend is older than this panel. */
+	diffs?: PublishingDiff[];
+	fields: string[];
+	/** Saved before Push to App Store sent listing texts, so it may be out of date. */
+	isLeftover?: boolean;
+	/** The store has no texts in this language. */
+	isNewLanguage?: boolean;
+	language: string;
+}
+
 export interface PublishingOverview {
 	listings: {
 		count: number;
-		changes: {
-			/** Missing while the backend is older than this panel. */
-			diffs?: PublishingDiff[];
-			fields: string[];
-			language: string;
-		}[];
+		changes: PendingListingChange[];
 	};
 	assets: {
 		count: number;
@@ -554,7 +562,7 @@ export interface PushPreview {
 	} | null;
 	isIos: boolean;
 	listings: {
-		changes: { language: string; fields: string[] }[];
+		changes: PendingListingChange[];
 		count: number;
 	};
 	privacy: {
@@ -671,10 +679,19 @@ export interface AppReviewDetail {
 	attachments: ReviewAttachment[];
 }
 
+/** Part of the answer when a language is added with the screenshots of another. */
+export interface ScreenshotsCopyOutcome {
+	screenshotsCopied?: number;
+	screenshotsCopyError?: boolean;
+	screenshotsCopyReason?: string;
+}
+
 export interface VersionScreenshots {
 	screenshots: VersionScreenshot[];
 	/** Display types the store did not answer for: unknown, not empty. */
 	unavailableDisplayTypes?: string[];
+	/** Why, by display type. */
+	unavailableReasons?: Record<string, string>;
 }
 
 export interface VersionScreenshot {
@@ -1300,6 +1317,8 @@ export interface SplitPreviewResult {
 	targetWidth: number;
 	targetHeight: number;
 	suggestedParts: number;
+	/** The accepted size whose shape fits the picture. */
+	suggestedSize?: { height: number; width: number };
 	previewUrl: string;
 }
 

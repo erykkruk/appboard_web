@@ -105,9 +105,14 @@ describe("iPhone Duo screenshots", () => {
 
   test("offers no upload and no Delete All while the list is unknown", async () => {
     answers[`GET ${LIST}`] = () =>
-      json({ screenshots: [shot("a")], unavailableDisplayTypes: [DUO] });
+      json({
+        screenshots: [shot("a")],
+        unavailableDisplayTypes: [DUO],
+        unavailableReasons: { [DUO]: "Not offered for this account" },
+      });
     await openDuo();
     expect(screen.getByText("Number of screenshots unknown")).toBeTruthy();
+    expect(screen.getByText("Not offered for this account")).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: "Delete All" }).length).toBe(0);
     const isDisabled = (name: string) =>
       screen.getByRole("button", { name }).hasAttribute("disabled");
@@ -147,10 +152,19 @@ describe("iPhone Duo screenshots", () => {
   });
 
   test.each([
-    [{ copied: 0, results: [{ error: "Apple said no" }] }, "error"],
-    [{ copied: 0, results: [{}] }, "info"],
-    [{ copied: 2, results: [{}] }, "success"],
-  ] as const)("reports the copy result %j as %s", async (answer, kind) => {
+    [
+      { copied: 0, results: [{ error: "Apple said no" }] },
+      "error",
+      "Failed to copy from pl: Apple said no",
+    ],
+    [
+      { copied: 7, results: [{ error: "Apple said no" }] },
+      "error",
+      "Copied 7 screenshot(s) from pl. Not copied: Apple said no",
+    ],
+    [{ copied: 0, results: [{}] }, "info", "No screenshots were copied from pl"],
+    [{ copied: 2, results: [{}] }, "success", "Copied 2 screenshot(s) from pl"],
+  ] as const)("reports the copy result %j as %s", async (answer, kind, text) => {
     answers[`GET ${LIST}`] = () => json({ screenshots: [shot("a", "pl")] });
     answers["POST /api/apps/ios-1/publishing/screenshots/copy"] = () => json(answer);
     await openDuo();
@@ -158,6 +172,7 @@ describe("iPhone Duo screenshots", () => {
     await userEvent.click(await screen.findByRole("button", { name: "pl" }));
     const spies = { error: errorToast, info: infoToast, success: successToast };
     await waitFor(() => expect(spies[kind]).toHaveBeenCalledTimes(1));
+    expect(String(spies[kind].mock.calls[0][0])).toStartWith(text);
     const all = Object.values(spies).reduce((n, s) => n + s.mock.calls.length, 0);
     expect(all).toBe(1);
     expect(copyBody).toMatchObject({ displayType: DUO, sourceLanguage: "pl" });
