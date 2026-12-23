@@ -487,7 +487,10 @@ export interface GenerateListingFieldRequest {
 
 export interface PendingListingChange {
 	fields: string[];
-	/** Saved before Push to App Store sent listing texts, so it may be out of date. */
+	/**
+	 * Texts that wait since before Push to App Store sent listing texts, so they
+	 * may be out of date. The newer texts of the language are an entry of their own.
+	 */
 	isLeftover?: boolean;
 	language: string;
 }

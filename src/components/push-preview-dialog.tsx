@@ -86,14 +86,18 @@ export function PushPreviewDialog({
   const [showDiffDetails, setShowDiffDetails] = useState(false);
   const diffsQuery = useListingDiffs(appId, open && showDiffDetails);
 
-  // The push leaves older listing drafts to the Publish page, which shows both
+  // The push leaves older listing texts to the Publish page, which shows both
   // texts of each.
   const changes = data?.listings.changes.filter((c) => !c.isLeftover) ?? [];
-  const leftovers = (data?.listings.changes ?? [])
-    .filter((c) => c.isLeftover)
-    .map((c) => c.language);
+  const older = data?.listings.changes.filter((c) => c.isLeftover) ?? [];
+  const leftovers = older.map((c) => c.language);
   const hasListingChanges = changes.length > 0;
-  const diffs = diffsQuery.data?.filter((d) => !leftovers.includes(d.language));
+  const diffs = diffsQuery.data
+    ?.map(({ fields, language }) => {
+      const left = older.find((c) => c.language === language)?.fields ?? [];
+      return { fields: fields.filter((f) => !left.includes(f.field)), language };
+    })
+    .filter(({ fields }) => fields.length > 0);
   const hasAssetChanges = (data?.assets.count ?? 0) > 0;
   const hasCategories = data?.categories != null;
   const hasAgeRating = data?.ageRating?.configured === true;
