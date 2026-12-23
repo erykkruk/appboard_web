@@ -37,7 +37,7 @@ import { useListingDiffs } from "@/hooks/use-listing-diffs";
 import { usePushPreview } from "@/hooks/use-publishing";
 import { api } from "@/lib/api";
 import { computeDiff } from "@/lib/diff";
-import { getListingFieldLabel } from "@/lib/field-labels";
+import { getChangePlace, getListingFieldLabel } from "@/lib/field-labels";
 
 type SectionStatus = "idle" | "pushing" | "done" | "error";
 
@@ -237,7 +237,7 @@ export function PushPreviewDialog({
                     {data!.listings.changes.map((change) => (
                       <li key={change.language} className="text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">
-                          {change.language}
+                          {getChangePlace(change.language)}
                         </span>
                         {" — "}
                         {change.fields.map(getListingFieldLabel).join(", ")}

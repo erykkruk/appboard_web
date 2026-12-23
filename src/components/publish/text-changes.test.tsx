@@ -104,13 +104,42 @@ describe("TextChanges", () => {
 
 	test("a field with a draft in both places says which text is sent", () => {
 		renderChanges([
-			diff({ field: "fullDesc" }),
-			diff({ field: "description", source: "version" }),
+			diff({ field: "fullDesc", newValue: "Written later" }),
+			diff({ field: "description", newValue: "Written first", source: "version" }),
 			diff({ field: "keywords" }),
 		]);
 		expect(screen.getByText("Description")).toBeInTheDocument();
-		expect(screen.getByText("Description (version editor)")).toBeInTheDocument();
+		const row = screen.getByText("Description (version editor)").closest(".space-y-1\\.5");
+		expect(row).toHaveTextContent("The store gets that one");
 		expect(screen.getAllByText(/The store gets that one/)).toHaveLength(1);
+	});
+
+	test("the same text in both places needs no such note", () => {
+		renderChanges([
+			diff({ field: "fullDesc" }),
+			diff({ field: "description", source: "version" }),
+		]);
+		expect(screen.queryByText(/The store gets that one/)).toBeNull();
+	});
+
+	test("a copyright belongs to the version and not to a language", () => {
+		renderChanges([], {
+			languages: [
+				{
+					fields: [
+						diff({ field: "copyright", newValue: "2026 Trips", oldValue: null, source: "version" }),
+					],
+					language: "copyright",
+				},
+			],
+		});
+		expect(screen.getByText("Copyright")).toBeInTheDocument();
+		expect(screen.getByText("2026 Trips")).toBeInTheDocument();
+		expect(screen.getByText(/does not know the copyright text/)).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Open the version editor" })).toHaveAttribute(
+			"href",
+			"/apps/app-1/versions/v-1",
+		);
 	});
 
 	test("a language the store does not have can only be removed as a whole", async () => {

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { useKeepStoreText } from "@/hooks/use-listings";
 import { computeDiff } from "@/lib/diff";
-import { getListingFieldLabel } from "@/lib/field-labels";
+import { COPYRIGHT_REF, getChangePlace, getListingFieldLabel } from "@/lib/field-labels";
 import { listingFieldsFor } from "@/lib/listing-limits";
 import type {
   ListingDiffField,
@@ -112,20 +112,22 @@ export function TextChanges({
   return (
     <>
       {languages.map(({ fields, language }) => {
-        const inVersionEditor = fields
-          .filter((f) => f.source === "version")
-          .map((f) => listingField(f.field));
+        const listingTexts = new Map(
+          fields
+            .filter((f) => f.source !== "version")
+            .map((f) => [f.field, f.newValue]),
+        );
         // Both stores require a title, so a language without one in the store
         // is not in the store yet and has no text to go back to.
         // The version editor only has languages of the store.
         const isNew =
-          inVersionEditor.length === 0 &&
+          listingTexts.size === fields.length &&
           fields.some((f) => f.field === "title" && !f.oldValue);
         return (
           <Card key={language} className="max-md:gap-4 max-md:py-4">
             <CardHeader className="max-md:px-4">
               <CardTitle className="text-base">
-                {language}
+                {getChangePlace(language)}
                 <Badge variant="outline" className="ml-2 font-normal">
                   {isNew
                     ? "new language"
@@ -143,8 +145,9 @@ export function TextChanges({
                   change={change}
                   isNewLanguage={isNew}
                   isReplaced={
-                    change.source === "listing" &&
-                    inVersionEditor.includes(change.field)
+                    change.source === "version" &&
+                    listingTexts.has(listingField(change.field)) &&
+                    listingTexts.get(listingField(change.field)) !== change.newValue
                   }
                   language={language}
                   {...row}
@@ -193,7 +196,7 @@ function ChangeRow({
 }: Omit<TextChangesProps, "languages" | "newLanguageHint"> & {
   change: TextChange;
   isNewLanguage: boolean;
-  /** The version editor has a draft for the same field, which is sent last. */
+  /** The listing has a later text for the same field, which is sent last. */
   isReplaced: boolean;
   language: string;
 }) {
@@ -277,6 +280,11 @@ function ChangeRow({
           </dl>
         )}
       </div>
+      {language === COPYRIGHT_REF && (
+        <p className="text-muted-foreground text-xs">
+          AppBoard does not know the copyright text that is in the store now.
+        </p>
+      )}
       {tooLongBy > 0 && (
         <p className="flex items-center gap-1 text-red-500 text-xs">
           <AlertCircle className="h-3 w-3 shrink-0" />
@@ -286,7 +294,7 @@ function ChangeRow({
       {isReplaced && (
         <p className="flex items-center gap-1 text-amber-500 text-xs">
           <AlertCircle className="h-3 w-3 shrink-0" />
-          The version editor has its own text for this field. The store gets that one.
+          The listing has a newer text for this field. The store gets that one.
         </p>
       )}
       {inVersionEditor && (
@@ -315,7 +323,7 @@ function ChangeRow({
           <Button variant="ghost" size="sm" className="max-md:hidden" asChild>
             <Link
               aria-label={inVersionEditor ? undefined : `Edit ${which}`}
-              href={`${(inVersionEditor && versionHref) || `/apps/${appId}/text`}?${new URLSearchParams({ language })}`}
+              href={`${(inVersionEditor && versionHref) || `/apps/${appId}/text`}${language === COPYRIGHT_REF ? "" : `?${new URLSearchParams({ language })}`}`}
             >
               <Pencil className="h-3.5 w-3.5" />
               {inVersionEditor ? "Open the version editor" : "Edit"}
