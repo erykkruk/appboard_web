@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import { showReplacedTexts } from "@/lib/replaced-texts";
 import type { HistoryEntry } from "@/lib/types";
 
 export function useHistory(
@@ -22,7 +23,8 @@ export function useRollback(appId: string) {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (historyId: string) => api.history.rollback(appId, historyId),
-		onSuccess: () => {
+		onSuccess: ({ replacedVersionDraft }) => {
+			showReplacedTexts(replacedVersionDraft, { editor: "the version editor" });
 			qc.invalidateQueries({ queryKey: ["history", appId] });
 			qc.invalidateQueries({ queryKey: ["listings", appId] });
 			qc.invalidateQueries({ queryKey: ["listing-diffs", appId] });

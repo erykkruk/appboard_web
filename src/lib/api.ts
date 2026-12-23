@@ -95,6 +95,7 @@ import type {
 	ReviewList,
 	ReviewScope,
 	ReviewStats,
+	SavedListingDraft,
 	SceneData,
 	ScreenshotDimensionErrorData,
 	ScreenshotScene,
@@ -747,9 +748,10 @@ export const api = {
 				`/api/apps/${appId}/history${toQuery(params ?? {})}`,
 			).then((r) => r.history),
 		rollback: (appId: string, historyId: string) =>
-			fetchApi<void>(`/api/apps/${appId}/history/${historyId}/rollback`, {
-				method: "POST",
-			}),
+			fetchApi<Pick<SavedListingDraft, "replacedVersionDraft">>(
+				`/api/apps/${appId}/history/${historyId}/rollback`,
+				{ method: "POST" },
+			),
 	},
 
 	listings: {
@@ -790,13 +792,10 @@ export const api = {
 				translationInstructions?: string;
 			},
 		) =>
-			fetchApi<{ listing: Listing }>(
-				`/api/apps/${appId}/listings/${language}`,
-				{
-					body: JSON.stringify(data),
-					method: "PUT",
-				},
-			).then((r) => r.listing),
+			fetchApi<SavedListingDraft>(`/api/apps/${appId}/listings/${language}`, {
+				body: JSON.stringify(data),
+				method: "PUT",
+			}),
 		publishCategories: (appId: string) =>
 			fetchApi<{ success: boolean }>(
 				`/api/apps/${appId}/listings/categories/publish`,
