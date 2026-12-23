@@ -79,4 +79,46 @@ describe("useKeepStoreText", () => {
 		await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
 		expect(update.mock.calls[0][1]).toBe("de-DE");
 	});
+
+	test("Undo names a text that did not come back, because there is a newer one", async () => {
+		const result = renderKeep();
+		await act(() => result.current.keepAll(CHANGES));
+		update.mockImplementation(
+			async (_app, language) =>
+				(language === "pl" ? { changedSince: ["title"] } : {}) as never,
+		);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+		expect(
+			await screen.findByText("Not brought back (pl): Name"),
+		).toBeInTheDocument();
+		expect(screen.queryByText(/Not brought back \(de-DE\)/)).toBeNull();
+		await waitFor(() =>
+			expect(screen.queryAllByRole("button", { name: "Undo" }).length).toBe(0),
+		);
+	});
+
+	test("Undo brings the translation settings of a removed language back", async () => {
+		const settings = {
+			doNotTranslateFields: ["title"],
+			translationInstructions: "Informal",
+		};
+		update.mockResolvedValueOnce({
+			isRemoved: true,
+			listing: settings,
+		} as never);
+		const result = renderKeep();
+		await act(() => result.current.removeLanguage("pl", [CHANGES[2]]));
+
+		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+		await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+		expect(update.mock.calls[1]).toEqual([
+			"app-1",
+			"pl",
+			{ title: "pl title draft", ...settings },
+			{ leftoverFields: [] },
+		]);
+	});
 });

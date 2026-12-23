@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api } from "@/lib/api";
+import { showReplacedTexts } from "@/lib/replaced-texts";
 import type { Platform } from "@/lib/types";
 import {
 	errorMessage,
@@ -78,8 +79,12 @@ export function useApplyWrittenDescription(appId: string) {
 		onError: (err) => {
 			toast.error(errorMessage(err, "Could not save the draft."));
 		},
-		onSuccess: () => {
+		onSuccess: ({ replacedVersionDraft }, { language }) => {
 			toast.success("Saved as a draft. Nothing was sent to the store.");
+			showReplacedTexts(replacedVersionDraft, {
+				editor: "the version editor",
+				language,
+			});
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
 			queryClient.invalidateQueries({ queryKey: ["listing-diffs", appId] });
 			queryClient.invalidateQueries({ queryKey: ["app-audit", appId] });

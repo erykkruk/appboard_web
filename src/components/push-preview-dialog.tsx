@@ -235,13 +235,14 @@ export function PushPreviewDialog({
           </DialogTitle>
         </DialogHeader>
 
-        {isLoading ? (
+        {/* "Nothing is waiting" has to be the answer of now, not of an earlier look. */}
+        {isLoading || (preview.isFetching && !hasPendingChanges) ? (
           <div className="space-y-3 py-2">
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-full" />
           </div>
-        ) : !data ? (
+        ) : !data || (preview.isError && !hasPendingChanges) ? (
           <LoadFailed onRetry={preview.refetch} />
         ) : !hasPendingChanges ? (
           <div className="flex flex-col items-center gap-2 py-6 text-muted-foreground">

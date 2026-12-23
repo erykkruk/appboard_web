@@ -332,6 +332,23 @@ describe("PushPreviewDialog", () => {
     expect(await screen.findByText("pl")).toBeInTheDocument();
   });
 
+  test("does not call the store up to date from an earlier answer", async () => {
+    stubApi([], {
+      preview: { ...PREVIEW, listings: { changes: [], count: 0 } },
+    });
+    const { setOpen } = open(true);
+    await screen.findByText(/up to date/i);
+    setOpen(false);
+
+    spies.push(
+      spyOn(api.publishing, "pushPreview").mockRejectedValue(new Error("offline")),
+    );
+    setOpen(true);
+
+    expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
+    expect(screen.queryByText(/up to date/i)).toBeNull();
+  });
+
   test("does not call the store up to date while older texts wait", async () => {
     const changes = PREVIEW.listings.changes.map((c) => ({ ...c, isLeftover: true }));
     stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });

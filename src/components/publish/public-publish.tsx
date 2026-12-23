@@ -95,7 +95,7 @@ export function PublicPublishView({
       "Paste them into the store, then try again.",
     ),
   );
-  const keepStoreText = useKeepStoreText(appId);
+  const keepStoreText = useKeepStoreText(appId, platform);
   const list = useMemo(() => diffs.data ?? [], [diffs.data]);
   const changed = list.reduce((n, d) => n + d.fields.length, 0);
   const consoleName =
@@ -111,7 +111,9 @@ export function PublicPublishView({
     );
   }
 
-  if (!diffs.data) return <LoadFailed onRetry={diffs.refetch} />;
+  if (!diffs.data || (diffs.isError && changed === 0)) {
+    return <LoadFailed onRetry={diffs.refetch} />;
+  }
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 p-6 max-md:p-4">

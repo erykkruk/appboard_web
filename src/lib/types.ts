@@ -645,9 +645,24 @@ export interface VersionDetail {
 	source?: "live" | "cache";
 }
 
+/** Unsent texts by listing field. */
+export type ReplacedTexts = Record<string, string>;
+
 export interface UpdateLocalizationResult {
+	/** Texts that waited in the listing draft and are gone now. */
+	replacedListingDraft?: ReplacedTexts;
 	updated: boolean;
 	savedLocally?: boolean;
+}
+
+export interface SavedListingDraft {
+	/** Fields an undo left alone: somebody has saved another text since. */
+	changedSince?: string[];
+	/** The language is gone: its last text was cleared and the store has none. */
+	isRemoved?: true;
+	listing: Listing;
+	/** Texts that waited in the version editor and are gone now. */
+	replacedVersionDraft?: ReplacedTexts;
 }
 
 export interface UpdateCopyrightResult {

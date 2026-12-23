@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { assertNoDraftSave } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
+import { showReplacedTexts } from "@/lib/replaced-texts";
 import { IPHONE_DUO_DISPLAY, storeDisplayType } from "@/lib/screenshot-editor";
 
 export function usePublishSettings(appId: string) {
@@ -324,6 +325,7 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			localizationId,
 			data,
 		}: {
+			language: string;
 			localizationId: string;
 			data: Partial<{
 				title: string;
@@ -339,7 +341,11 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			}>;
 		}) =>
 			api.publishing.updateLocalization(appId, versionId, localizationId, data),
-		onSuccess: (result) => {
+		onSuccess: (result, { language }) => {
+			showReplacedTexts(result.replacedListingDraft, {
+				editor: "Text & keywords",
+				language,
+			});
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId],
 			});

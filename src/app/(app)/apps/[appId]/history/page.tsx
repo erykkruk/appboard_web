@@ -60,8 +60,12 @@ export default function HistoryPage() {
 		try {
 			await rollback.mutateAsync(entryId);
 			toast.success("Rollback applied");
-		} catch {
-			toast.error("Failed to rollback change");
+		} catch (err) {
+			toast.error(
+				err instanceof Error && err.message
+					? err.message
+					: "Failed to rollback change",
+			);
 		}
 	};
 

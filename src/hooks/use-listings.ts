@@ -10,7 +10,13 @@ import { toast } from "sonner";
 
 import { assertNoDraftSave, draftSaveKey } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
-import type { ListingDiffField, UndoListing } from "@/lib/types";
+import { showNotBroughtBack, showReplacedTexts } from "@/lib/replaced-texts";
+import type {
+	ListingDiffField,
+	Platform,
+	SavedListingDraft,
+	UndoListing,
+} from "@/lib/types";
 
 /** Draft listing patch, kept in sync with the API client signature. */
 type UpdateListingData = Parameters<typeof api.listings.update>[2];
@@ -69,7 +75,13 @@ export function useUpdateListing(appId: string) {
 			data: UpdateListingData;
 		}) => api.listings.update(appId, language, data),
 		mutationKey: draftSaveKey(appId),
-		onSuccess: () => refreshDrafts(queryClient, appId),
+		onSuccess: ({ replacedVersionDraft }, { language }) => {
+			showReplacedTexts(replacedVersionDraft, {
+				editor: "the version editor",
+				language,
+			});
+			return refreshDrafts(queryClient, appId);
+		},
 	});
 }
 
@@ -88,10 +100,13 @@ function refreshDrafts(queryClient: QueryClient, appId: string) {
 }
 
 interface LanguageTexts {
-	data: Record<string, string>;
+	data: UpdateListingData;
 	language: string;
 	undo?: UndoListing;
 }
+
+/** What the backend answered, by language. */
+type Answers = Record<string, SavedListingDraft>;
 
 /** A drafted text that can be thrown out. */
 export type TextToKeep = ListingDiffField & {
@@ -110,15 +125,15 @@ const UNDO_MS = 15_000;
  * text counts as "the store has none", and a language that the store does not
  * have is gone when all its texts are empty.
  */
-export function useKeepStoreText(appId: string) {
+export function useKeepStoreText(appId: string, platform: Platform = "ios") {
 	const queryClient = useQueryClient();
 	const { isPending, mutateAsync, variables } = useMutation({
 		/** One language after the other. The answer has the ones that were saved. */
 		mutationFn: async (languages: LanguageTexts[]) => {
-			const saved: LanguageTexts[] = [];
-			for (const texts of languages) {
+			const saved: Answers = {};
+			for (const { data, language, undo } of languages) {
 				try {
-					await api.listings.update(appId, texts.language, texts.data, texts.undo);
+					saved[language] = await api.listings.update(appId, language, data, undo);
 				} catch (err) {
 					toast.error(
 						err instanceof Error && err.message
@@ -127,7 +142,6 @@ export function useKeepStoreText(appId: string) {
 					);
 					break;
 				}
-				saved.push(texts);
 			}
 			return saved;
 		},
@@ -136,19 +150,29 @@ export function useKeepStoreText(appId: string) {
 		onSuccess: () => refreshDrafts(queryClient, appId),
 	});
 
-	/** Resolves with the changes that were written. */
+	/** `removed` has the answers from throwing the same changes out. */
 	const write = async (
 		changes: LanguageChange[],
 		text: "newValue" | "oldValue",
+		removed: Answers = {},
 	) => {
 		const languages = [...new Set(changes.map(({ language }) => language))];
-		const saved = await mutateAsync(
+		const answers = await mutateAsync(
 			languages.map((language) => {
 				const own = changes.filter((change) => change.language === language);
+				const { isRemoved, listing } = removed[language] ?? {};
 				return {
-					data: Object.fromEntries(
-						own.map((change) => [change.field, change[text] ?? ""]),
-					),
+					data: {
+						...Object.fromEntries(
+							own.map((change) => [change.field, change[text] ?? ""]),
+						),
+						// They went away with the language.
+						...(isRemoved && {
+							doNotTranslateFields: listing?.doNotTranslateFields ?? undefined,
+							translationInstructions:
+								listing?.translationInstructions ?? undefined,
+						}),
+					},
 					language,
 					// Not an edit: an older text stays older, and another text that
 					// waits in the version editor stays there.
@@ -162,9 +186,10 @@ export function useKeepStoreText(appId: string) {
 				};
 			}),
 		);
-		return changes.filter((change) =>
-			saved.some(({ language }) => language === change.language),
-		);
+		return {
+			answers,
+			written: changes.filter(({ language }) => language in answers),
+		};
 	};
 
 	/** `message` names what is gone: two of them can stand there. */
@@ -172,7 +197,7 @@ export function useKeepStoreText(appId: string) {
 		changes: LanguageChange[],
 		message: (gone: LanguageChange[]) => string,
 	) => {
-		const gone = await write(changes, "oldValue");
+		const { answers, written: gone } = await write(changes, "oldValue");
 		if (gone.length === 0) return;
 		// The dropped text exists nowhere else, and a phone has no text editor
 		// to type it back. So the way back stays longer than a normal message.
@@ -182,8 +207,19 @@ export function useKeepStoreText(appId: string) {
 				onClick: async (event) => {
 					// Stays until the text is back, so a failed save can be tried again.
 					event.preventDefault();
-					const back = await write(gone, "newValue");
-					if (back.length === gone.length) toast.dismiss(id);
+					const back = await write(gone, "newValue", answers);
+					if (back.written.length === gone.length) toast.dismiss(id);
+					for (const [language, answer] of Object.entries(back.answers)) {
+						const left = gone.filter(
+							(change) =>
+								change.language === language &&
+								answer.changedSince?.includes(change.field),
+						);
+						showNotBroughtBack(
+							Object.fromEntries(left.map((c) => [c.field, c.newValue ?? ""])),
+							{ language, platform },
+						);
+					}
 				},
 			},
 			classNames: { actionButton: "max-md:h-11!" },

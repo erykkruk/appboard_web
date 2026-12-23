@@ -97,7 +97,7 @@ export default function PublishPage() {
   const publish = usePublish(appId, useReadChanges(overview, overviewEntries));
   const submitForReview = useSubmitForReview(appId);
   const createVersion = useCreateVersion(appId);
-  const keepStoreText = useKeepStoreText(appId);
+  const keepStoreText = useKeepStoreText(appId, app.data?.platform);
   const changes = overview.data?.listings.changes ?? [];
   const versions = useVersions(
     appId,
@@ -187,7 +187,13 @@ export default function PublishPage() {
     }
   };
 
-  if (app.isLoading || overview.isLoading) {
+  // "Nothing is waiting" has to be the answer of now, not of an earlier visit.
+  const isEmpty = !overview.data?.hasPendingChanges;
+  if (
+    app.isLoading ||
+    overview.isLoading ||
+    (isEmpty && !overview.isFetchedAfterMount)
+  ) {
     return (
       <div className="space-y-4 p-6">
         <Skeleton className="h-24 w-full rounded-xl" />
@@ -199,7 +205,9 @@ export default function PublishPage() {
 
   // Without the app nothing here knows which store it is about.
   if (!app.data) return <LoadFailed onRetry={app.refetch} />;
-  if (!overview.data) return <LoadFailed onRetry={overview.refetch} />;
+  if (!overview.data || (isEmpty && overview.isError)) {
+    return <LoadFailed onRetry={overview.refetch} />;
+  }
 
   const data = overview.data;
   const texts = changesByLanguage(changes);

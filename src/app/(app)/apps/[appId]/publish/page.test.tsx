@@ -358,6 +358,24 @@ describe("publish page of a connected app", () => {
     expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 
+  test("does not call the texts published from the answer of an earlier visit", async () => {
+    const texts = drafts;
+    drafts = { ...STORE };
+    const client = newClient();
+    renderPage(client);
+    await screen.findByRole("button", { name: "All changes published" });
+    cleanup();
+
+    drafts = texts;
+    overviewStatus = 500;
+    const user = renderPage(client);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("All changes published")).toBeNull();
+    overviewStatus = 200;
+    await user.click(again);
+    expect(await screen.findByText(/^2 changes in 1 language/)).toBeInTheDocument();
+  });
+
   test("a page that could not load can be tried again", async () => {
     overviewStatus = 500;
     const user = renderPage();
