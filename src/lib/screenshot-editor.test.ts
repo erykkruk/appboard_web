@@ -841,7 +841,7 @@ describe("applyDisplayType", () => {
 		expect([outer.width, outer.height]).toEqual([1398, 2034]);
 		expect(outer.device?.frame).toBe("iphone-duo");
 		// No 3D model of the Duo exists, so the drawn frame takes over.
-		expect(outer.device?.style).toBe("realistic");
+		expect(outer.device?.style).toBeUndefined();
 
 		const inner = applyDisplayType(outer, OUTER, INNER);
 		expect([inner.width, inner.height]).toEqual([2853, 2007]);
@@ -850,6 +850,79 @@ describe("applyDisplayType", () => {
 		const back = applyDisplayType(inner, INNER, "APP_IPHONE_67");
 		expect([back.width, back.height]).toEqual([1290, 2796]);
 		expect(back.device?.frame).toBe("iphone");
+		expect(back.device?.style).toBe("3d");
+
+		const android = applyDisplayType(inner, INNER, "phone");
+		expect(android.device?.modelId).toBe("samsung-galaxy-s25-ultra");
+	});
+
+	test("moves the added devices too", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const added = createExtraDevice("d2", scene);
+		const inner = applyDisplayType(
+			{ ...scene, extraDevices: [added, { ...added, frame: "ipad", id: "d3" }] },
+			"APP_IPHONE_67",
+			INNER,
+		);
+		expect(inner.extraDevices?.map((d) => d.frame)).toEqual([
+			"iphone-duo-open",
+			"ipad",
+		]);
+		expect(
+			applyOrientation(inner, INNER, "portrait").extraDevices?.[0].frame,
+		).toBe("iphone-duo-open-upright");
+	});
+
+	test("keeps a 3D model the user picked, on the main and on an added device", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const device = { ...scene.device!, modelId: "samsung-galaxy-s25-ultra" };
+		const picked: SceneData = {
+			...scene,
+			device,
+			extraDevices: [{ ...device, id: "d2" }],
+		};
+		const next = applyDisplayType(picked, "APP_IPHONE_67", "APP_IPHONE_65");
+		expect(next.device?.modelId).toBe("samsung-galaxy-s25-ultra");
+		expect(next.extraDevices?.[0].modelId).toBe("samsung-galaxy-s25-ultra");
+	});
+
+	test("a device added on an iPhone Duo turns 3D along with the main one", () => {
+		const scene = createDefaultScene(OUTER);
+		const next = applyDisplayType(
+			{ ...scene, extraDevices: [createExtraDevice("d2", scene)] },
+			OUTER,
+			"APP_IPHONE_67",
+		);
+		expect(next.extraDevices?.[0]).toMatchObject({
+			frame: "iphone",
+			modelId: "iphone-15-pro-max",
+			style: "3d",
+		});
+	});
+
+	test("keeps an open iPhone Duo the user picked for another device", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const picked: SceneData = {
+			...scene,
+			device: { ...scene.device!, frame: "iphone-duo-open" },
+		};
+		expect(
+			applyDisplayType(picked, "APP_IPHONE_67", "APP_IPHONE_65").device?.frame,
+		).toBe("iphone-duo-open");
+	});
+
+	test("keeps a style the user picked, and a photo with its own phone", () => {
+		const scene = createDefaultScene("APP_IPHONE_67");
+		const styled = (style: "clay" | "photo"): SceneData => ({
+			...scene,
+			device: { ...scene.device!, style },
+		});
+		const clay = applyDisplayType(styled("clay"), "APP_IPHONE_67", OUTER);
+		expect(clay.device).toMatchObject({ frame: "iphone-duo", style: "clay" });
+		const photo = styled("photo");
+		expect(applyDisplayType(photo, "APP_IPHONE_67", OUTER).device).toEqual(
+			photo.device,
+		);
 	});
 
 	test("keeps a frame and an orientation the user picked", () => {
@@ -1015,7 +1088,7 @@ describe("extra devices", () => {
 		expect(extra.id).toBe("d2");
 		expect(extra.offsetX).toBeGreaterThan(0);
 		expect(extra.scale).toBeLessThan(0.5);
-		expect(extra.style).toBe("realistic");
+		expect(extra.style).toBeUndefined();
 	});
 
 	test("createExtraDevice inherits the primary's 3D style and model", () => {

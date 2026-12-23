@@ -78,11 +78,25 @@ async function renderModelImage(
 		: undefined;
 }
 
-/** Encode a canvas as PNG, or null when tainted (toBlob throws). */
-function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
+/**
+ * Encode a canvas as PNG, or null when tainted (toBlob throws). App Store
+ * Connect wants screenshots without an alpha channel, so the finished picture
+ * is copied to an opaque canvas first. Drawing the text on that one right away
+ * could give it coloured edges (LCD smoothing).
+ */
+export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
 	return new Promise<Blob | null>((resolve) => {
+		const opaque = document.createElement("canvas");
+		opaque.width = canvas.width;
+		opaque.height = canvas.height;
+		const ctx = opaque.getContext("2d", { alpha: false });
+		if (!ctx) {
+			resolve(null);
+			return;
+		}
+		ctx.drawImage(canvas, 0, 0);
 		try {
-			canvas.toBlob((blob) => resolve(blob), "image/png");
+			opaque.toBlob((blob) => resolve(blob), "image/png");
 		} catch {
 			resolve(null);
 		}

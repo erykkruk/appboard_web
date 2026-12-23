@@ -17,7 +17,7 @@ import {
 	X,
 } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -509,6 +509,8 @@ export default function VersionDetailPage() {
 	const [allOriginalData, setAllOriginalData] = useState<
 		Record<string, FieldData>
 	>({});
+	const savedDataRef = useRef(allOriginalData);
+	savedDataRef.current = allOriginalData;
 	// Per-field language override (field key → locale)
 	const [fieldLangOverrides, setFieldLangOverrides] = useState<
 		Record<string, string>
@@ -681,7 +683,21 @@ export default function VersionDetailPage() {
 			formMap[loc.language] = data;
 			origMap[loc.language] = data;
 		}
-		setAllFormData(formMap);
+		// Keep what the user has typed since: a refresh of the page only replaces
+		// the fields that have no unsaved input.
+		const saved = savedDataRef.current;
+		setAllFormData((prev) => {
+			const next = { ...formMap };
+			for (const [lang, data] of Object.entries(prev)) {
+				if (!formMap[lang]) continue;
+				for (const [key, value] of Object.entries(data)) {
+					if (value !== (saved[lang]?.[key] ?? "")) {
+						next[lang] = { ...next[lang], [key]: value };
+					}
+				}
+			}
+			return next;
+		});
 		setAllOriginalData(origMap);
 	}, [localizations]);
 

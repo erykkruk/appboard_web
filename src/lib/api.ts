@@ -1065,7 +1065,7 @@ export const api = {
 			displayType?: string,
 			copyLocalizations?: boolean,
 		) =>
-			fetchApi<{ copied: number }>(
+			fetchApi<{ copied: number; results?: { error?: string }[] }>(
 				`/api/apps/${appId}/publishing/screenshots/copy`,
 				{
 					body: JSON.stringify({

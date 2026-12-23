@@ -29,6 +29,7 @@ import {
   useReorderScreenshots,
   useUnavailableDisplayTypes,
   useUploadScreenshot,
+  useUploadsInProgress,
   useValidateScreenshot,
   useVersionDetail,
   useVersionScreenshots,
@@ -239,7 +240,7 @@ function VersionScreenshots() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dimensionWarning, setDimensionWarning] = useState<string | null>(null);
   const [fileQueue, setFileQueue] = useState<File[]>([]);
-  const [uploadsInProgress, setUploadsInProgress] = useState(0);
+  const uploadsInProgress = useUploadsInProgress(params.appId, params.versionId);
   const [copyTextToo, setCopyTextToo] = useState(false);
   const uploadDisplayTypeRef = useRef(defaultDevice.key);
 
@@ -336,22 +337,31 @@ function VersionScreenshots() {
 
       // Save reorder immediately
       if (screenshotSetId) {
-        reorderScreenshots.mutate({
-          screenshotSetId,
-          screenshotIds: newOrder,
-        });
+        reorderScreenshots.mutate(
+          { screenshotSetId, screenshotIds: newOrder },
+          {
+            onError: (err) =>
+              toast.error(`The order was not saved: ${err.message}`),
+          },
+        );
       }
     },
     [currentScreenshots, screenshotSetId, reorderScreenshots],
   );
 
   const handleDelete = (screenshotId: string) => {
-    deleteScreenshot.mutate(screenshotId);
+    deleteScreenshot.mutate(screenshotId, {
+      onError: (err) =>
+        toast.error(`The screenshot was not deleted: ${err.message}`),
+    });
   };
 
   const handleDeleteAll = () => {
     if (!screenshotSetId) return;
-    deleteAll.mutate(screenshotSetId);
+    deleteAll.mutate(screenshotSetId, {
+      onError: (err) =>
+        toast.error(`Not all screenshots were deleted: ${err.message}`),
+    });
   };
 
   const handleChooseFile = (displayType: string) => {
@@ -399,8 +409,7 @@ function VersionScreenshots() {
     setDimensionWarning(null);
     advanceQueue();
 
-    // Upload immediately to ASC — use mutateAsync so .finally() fires per-call
-    setUploadsInProgress((n) => n + 1);
+    // Upload immediately to ASC: mutateAsync, so every call reports its error
     uploadScreenshot
       .mutateAsync({
         language: activeLang,
@@ -417,8 +426,7 @@ function VersionScreenshots() {
             : "Upload failed";
         setUploadError(message);
         if (dimensionError) toast.error(message);
-      })
-      .finally(() => setUploadsInProgress((n) => n - 1));
+      });
   };
 
   const handleCropCancel = () => {
@@ -460,9 +468,22 @@ function VersionScreenshots() {
         sourceLanguage: sourceLang,
         targetLanguage: activeLang,
         copyLocalizations: withText,
+        // The iPhone tab copies every device, the iPhone Duo tab its own set.
+        displayType:
+          currentDeviceKey === IPHONE_DUO_DISPLAY ? currentDeviceKey : undefined,
       },
       {
-        onSuccess: ({ copied }) => {
+        onSuccess: ({ copied, results }) => {
+          if (results?.some((result) => result.error)) {
+            toast.error(`Failed to copy from ${sourceLang}`);
+            return;
+          }
+          if (copied === 0 && !withText) {
+            toast.info(
+              `No screenshots were copied from ${sourceLang}. The store may still be processing them, or ${activeLang} already has some. Try again in a few minutes`,
+            );
+            return;
+          }
           toast.success(
             withText
               ? `Copied ${copied} screenshot(s) and the text metadata from ${sourceLang}`
@@ -503,7 +524,9 @@ function VersionScreenshots() {
   const { versionString, state } = detail.data;
   const isUploading = uploadsInProgress > 0;
   const count = currentScreenshots.length;
-  const isListUnavailable = (unavailable.data ?? []).includes(currentDeviceKey);
+  const isListUnavailable =
+    screenshots.isLoadingError ||
+    (unavailable.data ?? []).includes(currentDeviceKey);
   const hasLanguage = !!activeLang;
 
   return (
@@ -617,7 +640,7 @@ function VersionScreenshots() {
 
       {/* Device Tabs */}
       <Tabs
-        defaultValue={defaultDevice.key}
+        value={currentDeviceKey}
         onValueChange={(val) => setActiveDeviceKey(val)}
       >
         <div className="flex items-center justify-between gap-4">
@@ -695,7 +718,7 @@ function VersionScreenshots() {
                   {isListUnavailable ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-14 text-center text-muted-foreground">
                       <p className="text-sm">
-                        App Store Connect did not return the {device.label}{" "}
+                        The store did not return the {device.label}{" "}
                         screenshots. Any you already have there are not shown.
                       </p>
                       <Button
@@ -888,7 +911,7 @@ function VersionScreenshots() {
                         </Popover>
                       </>
                     )}
-                    {count > 0 && (
+                    {count > 0 && !isListUnavailable && (
                       <>
                         <span className="mx-1">|</span>
                         <button

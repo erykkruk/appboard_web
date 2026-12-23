@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { defaultModelForFrame } from "@/lib/device-models";
-import { applyPanelCount, getTargetDimensions } from "@/lib/screenshot-editor";
+import {
+	applyPanelCount,
+	defaultFrameForDisplayType,
+	getTargetDimensions,
+} from "@/lib/screenshot-editor";
 import {
 	applyPanoramaTemplate,
 	applyTemplate,
@@ -51,6 +55,20 @@ describe("SCENE_TEMPLATES", () => {
 				const { device } = template.build(displayType);
 				if (device?.style !== "3d") continue;
 				expect(defaultModelForFrame(device.frame)).toBeDefined();
+			}
+		}
+	});
+
+	test("every device in a template is the one of the display type", () => {
+		for (const displayType of DISPLAY_TYPES) {
+			for (const { device, extraDevices = [] } of [
+				...SCENE_TEMPLATES.map((t) => t.build(displayType)),
+				...PANORAMA_TEMPLATES.map((t) => t.build(displayType, 3)),
+			]) {
+				const frames = [device, ...extraDevices].map((d) => d?.frame);
+				expect(new Set(frames)).toEqual(
+					new Set([defaultFrameForDisplayType(displayType)]),
+				);
 			}
 		}
 	});

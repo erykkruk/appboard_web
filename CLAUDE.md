@@ -205,8 +205,8 @@ Listing change history with rollback — git-log style.
 ## iPhone Duo screenshots (0.31.0)
 
 - **One store display type, two editor canvases.** The backend knows only `APP_IPHONE_DUO` (one set, one order, one limit of 10 for both displays). The editor draws on `APP_IPHONE_DUO_OUTER` (1398 x 2034) and `APP_IPHONE_DUO_INNER` (2853 x 2007, the only landscape target: Apple shows the open phone that way). `canvasesForDisplayType` / `storeDisplayType` in `src/lib/screenshot-editor.ts` are the only translation. The upload hooks in `use-publishing.ts` apply `storeDisplayType`, so callers pass the canvas key; saved scenes keep it.
-- **Frames** `iphone-duo` (closed), `iphone-duo-open`, `iphone-duo-open-upright` are drawn by us in `render-scene.ts` from Apple's published dimensions. We ship no Apple bezel files (their licence for use inside an editor is an open question). The open frames turn with the canvas (`applyOrientation`). No 3D model exists, so `withDeviceFrame` drops 3D to the drawn style and the panel hides the 3D option for frames without a model.
-- **Sizes live in three places** that must agree: `REQUIRED_SIZES` (backend `publishing.service.ts`), `TARGET_SIZES` (`screenshot-crop-dialog.tsx`) and `DISPLAY_TYPE_TARGETS` (`screenshot-editor.ts`, first size of each type).
+- **Frames** `iphone-duo` (closed), `iphone-duo-open`, `iphone-duo-open-upright` are drawn by us in `render-scene.ts` from Apple's published dimensions. There is no photographic Duo bezel in `public/device-bezels`. The open frames turn with the canvas (`applyOrientation`). No 3D model exists, so `withDeviceFrame` drops 3D to the drawn style and the panel hides the 3D option for frames without a model.
+- **Sizes live in three places** that must agree: `REQUIRED_SIZES` (backend `publishing.service.ts`), `TARGET_SIZES` (`screenshot-crop-dialog.tsx`) and `DISPLAY_TYPE_TARGETS` (`screenshot-editor.ts`, one accepted size of each Apple type).
 - `useUnavailableDisplayTypes` = types the store did not answer for. Show "unknown", never "0 of 10".
 
 ## AI agents (0.32.0)

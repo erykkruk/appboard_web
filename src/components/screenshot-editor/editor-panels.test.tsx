@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { SceneData } from "@/lib/types";
+import type { SceneData, SceneExtraDevice } from "@/lib/types";
 
 import { LayersPanel, PropertiesPanel } from "./editor-panels";
 
@@ -280,7 +280,7 @@ describe("PropertiesPanel: device frame and style", () => {
 		renderDevice({ ...placed, frame: "iphone-duo" });
 		await openSelect("Style");
 		expect(screen.getByRole("option", { name: /Realistic/ })).toBeInTheDocument();
-		expect(screen.queryByRole("option", { name: /3D model/ })).toBeNull();
+		expect(screen.queryAllByRole("option", { name: /3D model/ })).toHaveLength(0);
 		cleanup();
 
 		renderDevice({ ...placed, frame: "iphone" });
@@ -303,5 +303,49 @@ describe("PropertiesPanel: device frame and style", () => {
 			frame: "iphone-duo-open",
 			style: "realistic",
 		});
+	});
+
+	test("an added device follows its frame the same way", async () => {
+		const onPatchExtraDevice = mock(
+			(_id: string, patch: Partial<SceneExtraDevice>) => patch,
+		);
+		const extra: SceneExtraDevice = {
+			...placed,
+			frame: "iphone",
+			id: "d2",
+			modelId: "iphone-15-pro-max",
+			style: "3d",
+		};
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), extraDevices: [extra] }}
+				selectedLayerId="__extra:d2"
+				{...noopPropertiesProps}
+				onPatchExtraDevice={onPatchExtraDevice}
+			/>,
+		);
+		await openSelect("Frame");
+		await userEvent.click(
+			screen.getByRole("option", { name: "iPhone Duo (open)" }),
+		);
+		expect(onPatchExtraDevice.mock.calls[0][1]).toMatchObject({
+			frame: "iphone-duo-open",
+			style: "realistic",
+		});
+	});
+
+	test("an added iPhone Duo is not offered the 3D model", async () => {
+		const extra: SceneExtraDevice = { ...placed, frame: "iphone-duo", id: "d2" };
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), extraDevices: [extra] }}
+				selectedLayerId="__extra:d2"
+				{...noopPropertiesProps}
+				onPatchExtraDevice={() => {}}
+			/>,
+		);
+		await openSelect("Style");
+		expect(screen.queryAllByRole("option", { name: /Realistic/ })).toHaveLength(1);
+		expect(screen.queryAllByRole("option", { name: /3D model/ })).toHaveLength(0);
 	});
 });

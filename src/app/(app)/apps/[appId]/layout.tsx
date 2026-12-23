@@ -477,7 +477,18 @@ function AppWorkspace({ children }: { children: React.ReactNode }) {
           queryClient.invalidateQueries({ queryKey: ["listings", appId] });
           queryClient.invalidateQueries({ queryKey: ["assets", appId] });
           queryClient.invalidateQueries({ queryKey: ["purchases", appId] });
-          queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
+          queryClient.invalidateQueries({ queryKey: ["listing-diffs", appId] });
+          queryClient.invalidateQueries({ queryKey: ["history", appId] });
+          // Reading the version list copies the new texts from the store, so
+          // the version editor reads its version again after that.
+          void queryClient
+            .invalidateQueries({ queryKey: ["publishing", appId] })
+            .then(() =>
+              queryClient.invalidateQueries({
+                exact: true,
+                queryKey: ["publishing", appId, "versions", selectedVersionId],
+              }),
+            );
         }}
       />
 

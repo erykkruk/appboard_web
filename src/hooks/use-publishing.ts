@@ -1,11 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useMutation,
+	useMutationState,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { assertNoDraftSave } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
-import { storeDisplayType } from "@/lib/screenshot-editor";
+import { IPHONE_DUO_DISPLAY, storeDisplayType } from "@/lib/screenshot-editor";
 
 export function usePublishSettings(appId: string) {
 	return useQuery({
@@ -121,9 +126,44 @@ export function useUnavailableDisplayTypes(appId: string, versionId: string) {
 	});
 }
 
+/**
+ * The last iPhone Duo upload of each version. Apple gives such an image its
+ * place only once it is processed, so these go one after another to keep the
+ * order the user picked, also when the page is left and opened again.
+ */
+const duoUploads = new Map<string, Promise<unknown>>();
+
+/** Uploads that would be lost with the browser tab. */
+let openUploads = 0;
+const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+
+const uploadKey = (appId: string, versionId: string) => [
+	"upload-screenshot",
+	appId,
+	versionId,
+];
+
+export function useUploadsInProgress(appId: string, versionId: string) {
+	return useMutationState({
+		filters: { mutationKey: uploadKey(appId, versionId), status: "pending" },
+		select: (mutation) => mutation.mutationId,
+	}).length;
+}
+
 export function useUploadScreenshot(appId: string, versionId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: uploadKey(appId, versionId),
+		onMutate: () => {
+			openUploads++;
+			window.addEventListener("beforeunload", warnBeforeUnload);
+		},
+		onSettled: () => {
+			openUploads--;
+			if (openUploads === 0) {
+				window.removeEventListener("beforeunload", warnBeforeUnload);
+			}
+		},
 		mutationFn: ({
 			language,
 			displayType,
@@ -134,15 +174,25 @@ export function useUploadScreenshot(appId: string, versionId: string) {
 			displayType: string;
 			file: File;
 			crop?: { x: number; y: number; width: number; height: number };
-		}) =>
-			api.publishing.uploadScreenshot(
-				appId,
+		}) => {
+			const target = storeDisplayType(displayType);
+			const send = () =>
+				api.publishing.uploadScreenshot(
+					appId,
+					versionId,
+					language,
+					target,
+					file,
+					crop,
+				);
+			if (target !== IPHONE_DUO_DISPLAY) return send();
+			const upload = (duoUploads.get(versionId) ?? Promise.resolve()).then(send);
+			duoUploads.set(
 				versionId,
-				language,
-				storeDisplayType(displayType),
-				file,
-				crop,
-			),
+				upload.catch(() => undefined),
+			);
+			return upload;
+		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
@@ -195,7 +245,8 @@ export function useDeleteAllScreenshots(appId: string, versionId: string) {
 	return useMutation({
 		mutationFn: (screenshotSetId: string) =>
 			api.publishing.deleteAllScreenshots(appId, screenshotSetId),
-		onSuccess: () => {
+		// Some are gone from the store even when a later one was refused.
+		onSettled: () => {
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
 			});

@@ -28,11 +28,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       "iPhone Duo screenshots: Previews & Screenshots has a new iPhone Duo tab to upload, order, copy and delete them on the App Store. The outer and the inner display share one set of up to 10 screenshots per language, as in App Store Connect. Crop Screenshot starts on the display and orientation your file was made for",
       "Screenshot editor: two new canvases, iPhone Duo (outer) 1398 x 2034 and iPhone Duo (inner) 2853 x 2007, and three drawn frames: closed, open and open upright. Every template works on both. The free editor has them too",
-      "Free editor: when you switch to another device, the phone frame in the picture changes with it, unless you picked a different frame yourself",
-      "The first iPad screenshot you picked after opening the page was cropped to an iPhone shape. It now starts with the iPad size",
+      "Free editor: when you switch to another device, the phone frames in the picture change with it, in every language, unless you picked a different frame yourself. Undo takes the device back too",
+      "The first screenshot you picked after switching between the iPhone and iPad tabs was cropped to the shape of the other device. It now starts with a size of the tab you are on",
       "Accepted iPhone sizes match App Store Connect today: 6.1-inch takes 1206 x 2622 and 1179 x 2556, and 6.7-inch also takes 1320 x 2868 and 1260 x 2736",
       "The 3D model style is offered only for frames that have a 3D model (iPhone and Android phone). The templates Panorama duo and Device duo are now called Two-device panorama and Two devices",
-      "CLI and MCP: screenshots take the new display type APP_IPHONE_DUO",
+      "CLI: upload takes the new display type APP_IPHONE_DUO. MCP: the screenshot size check knows it too",
     ],
   },
   {
@@ -42,7 +42,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       "Publishing to the App Store now tells you when Apple refused a change, for which language and why. The refused text stays in your draft, so you can correct it and publish again. Before, it could show as published although it never reached App Store Connect",
       "Push to App Store in the app header sends every pending text, including the ones edited outside the version editor",
-      "Your app is not submitted for review when one of its changes was refused",
+      "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
       "A failed app audit shows the reason instead of [object Object]",
     ],
   },
