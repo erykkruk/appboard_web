@@ -191,6 +191,26 @@ describe("PushPreviewDialog", () => {
     expect(screen.getByText("pl")).toBeInTheDocument();
   });
 
+  test("shows a new text without the older one of the same language", async () => {
+    const text = (field: string) => ({ field, newValue: `new ${field}`, oldValue: null });
+    spies.push(
+      spyOn(api.listings, "diffs").mockResolvedValue([
+        { fields: [text("fullDesc"), text("title")], language: "en-US" },
+      ]),
+    );
+    const changes = [
+      { fields: ["title"], language: "en-US" },
+      { fields: ["fullDesc"], isLeftover: true, language: "en-US" },
+    ];
+    stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });
+    open(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /show details/i }));
+
+    expect(await screen.findByText("new title")).toBeInTheDocument();
+    expect(screen.queryByText("new fullDesc")).toBeNull();
+  });
+
   test("does not call the store up to date while older texts wait", async () => {
     const changes = PREVIEW.listings.changes.map((c) => ({ ...c, isLeftover: true }));
     stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });
