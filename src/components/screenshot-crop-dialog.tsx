@@ -2,7 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Cropper, { type Area } from "react-easy-crop";
+import Cropper, { type Area, type MediaSize } from "react-easy-crop";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +20,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { IPHONE_DUO_DISPLAY } from "@/lib/screenshot-editor";
 import { cn } from "@/lib/utils";
 
+// Mirrors the backend REQUIRED_SIZES (publishing.service.ts).
 const TARGET_SIZES: Record<string, [number, number][]> = {
 	APP_IPAD_PRO_129: [
 		[2064, 2752],
@@ -30,12 +32,16 @@ const TARGET_SIZES: Record<string, [number, number][]> = {
 		[2732, 2048],
 	],
 	APP_IPHONE_35: [
-		[640, 1136],
-		[1136, 640],
+		[640, 960],
+		[960, 640],
+		[640, 920],
+		[960, 600],
 	],
 	APP_IPHONE_40: [
 		[640, 1136],
 		[1136, 640],
+		[640, 1096],
+		[1136, 600],
 	],
 	APP_IPHONE_47: [
 		[750, 1334],
@@ -48,12 +54,16 @@ const TARGET_SIZES: Record<string, [number, number][]> = {
 	APP_IPHONE_58: [
 		[1125, 2436],
 		[2436, 1125],
+		[1170, 2532],
+		[2532, 1170],
+		[1080, 2340],
+		[2340, 1080],
 	],
 	APP_IPHONE_61: [
-		[828, 1792],
-		[1792, 828],
-		[1284, 2778],
-		[2778, 1284],
+		[1206, 2622],
+		[2622, 1206],
+		[1179, 2556],
+		[2556, 1179],
 	],
 	APP_IPHONE_65: [
 		[1242, 2688],
@@ -64,8 +74,20 @@ const TARGET_SIZES: Record<string, [number, number][]> = {
 	APP_IPHONE_67: [
 		[1290, 2796],
 		[2796, 1290],
+		[1320, 2868],
+		[2868, 1320],
+		[1260, 2736],
+		[2736, 1260],
+	],
+	APP_IPHONE_DUO: [
+		[1398, 2034],
+		[2034, 1398],
+		[2007, 2853],
+		[2853, 2007],
 	],
 };
+
+const DUO_OUTER_LONG_SIDE = 2034;
 
 interface CropArea {
 	x: number;
@@ -110,6 +132,29 @@ function getPreferredSize(
 	return `${w}x${h}`;
 }
 
+/** The accepted size whose shape is nearest to an image. */
+export function closestTargetSize(
+	displayType: string,
+	width: number,
+	height: number,
+): [number, number] | undefined {
+	const distance = ([w, h]: [number, number]) =>
+		Math.abs(Math.log(w / h / (width / height)));
+	return [...(TARGET_SIZES[displayType] ?? [])].sort(
+		(a, b) => distance(a) - distance(b),
+	)[0];
+}
+
+/** "1398 x 2034", with the display it belongs to where a phone has two. */
+export function sizeLabel(
+	displayType: string,
+	[w, h]: [number, number],
+): string {
+	if (displayType !== IPHONE_DUO_DISPLAY) return `${w} x ${h}`;
+	const isOuter = Math.max(w, h) === DUO_OUTER_LONG_SIDE;
+	return `${w} x ${h} (${isOuter ? "outer" : "inner"})`;
+}
+
 export function ScreenshotCropDialog({
 	file,
 	displayType,
@@ -126,35 +171,30 @@ export function ScreenshotCropDialog({
 		null,
 	);
 
+	// The page keeps this dialog mounted while the user switches devices, so a
+	// size picked for the previous device must not shape the crop of this one.
+	const [sizedFor, setSizedFor] = useState(displayType);
+	if (sizedFor !== displayType) {
+		setSizedFor(displayType);
+		setOrientation("portrait");
+		setSelectedSize(getPreferredSize(displayType, "portrait"));
+	}
+
 	const availableSizes = useMemo(
 		() => getSizesForOrientation(displayType, orientation),
 		[displayType, orientation],
 	);
 
-	// Force react-easy-crop to recalculate crop area after mount
+	const [loadedFile, setLoadedFile] = useState<File | null>(null);
+	const [measureCount, setMeasureCount] = useState(0);
+
+	// The dialog is still growing into place when an image loads, so
+	// react-easy-crop has to measure once more. The chosen size stays as it is.
 	useEffect(() => {
-		if (!file) return;
-		const timer = setTimeout(() => {
-			setSelectedSize((prev) => {
-				const sizes = getSizesForOrientation(displayType, orientation);
-				const current = prev.split("x").map(Number) as [number, number];
-				// Find an alternative size to toggle to, then toggle back
-				const alt = sizes.find(
-					([w, h]) => w !== current[0] || h !== current[1],
-				);
-				if (alt) {
-					// Toggle to alt, then back to force recalc
-					setTimeout(() => setSelectedSize(prev), 0);
-					return `${alt[0]}x${alt[1]}`;
-				}
-				// Only one size available — nudge zoom instead
-				setZoom(1.001);
-				setTimeout(() => setZoom(1), 0);
-				return prev;
-			});
-		}, 100);
+		if (!loadedFile) return;
+		const timer = setTimeout(() => setMeasureCount((n) => n + 1), 200);
 		return () => clearTimeout(timer);
-	}, [file, displayType, orientation]);
+	}, [loadedFile]);
 
 	const targetDims = useMemo(() => {
 		if (!selectedSize) {
@@ -164,7 +204,8 @@ export function ScreenshotCropDialog({
 		return [w, h] as [number, number];
 	}, [selectedSize, availableSizes]);
 
-	const aspect = targetDims[0] / targetDims[1];
+	// A change too small to see is enough to start a new measurement.
+	const aspect = targetDims[0] / targetDims[1] + (measureCount % 2) * 1e-6;
 
 	const imageUrl = useMemo(() => {
 		if (!file) return null;
@@ -180,6 +221,17 @@ export function ScreenshotCropDialog({
 	const onCropComplete = useCallback((_: Area, croppedPixels: Area) => {
 		setCroppedAreaPixels(croppedPixels);
 	}, []);
+
+	// The two iPhone Duo displays differ in shape, so start from the one the
+	// file was made for. Other devices keep starting in portrait.
+	const handleMediaLoaded = ({ naturalHeight, naturalWidth }: MediaSize) => {
+		setLoadedFile(file);
+		if (displayType !== IPHONE_DUO_DISPLAY) return;
+		const size = closestTargetSize(displayType, naturalWidth, naturalHeight);
+		if (!size) return;
+		setOrientation(size[0] > size[1] ? "landscape" : "portrait");
+		setSelectedSize(`${size[0]}x${size[1]}`);
+	};
 
 	const handleOrientationChange = (o: Orientation) => {
 		setOrientation(o);
@@ -257,6 +309,7 @@ export function ScreenshotCropDialog({
 							onCropChange={setCrop}
 							onZoomChange={setZoom}
 							onCropComplete={onCropComplete}
+							onMediaLoaded={handleMediaLoaded}
 							showGrid={false}
 							style={{
 								cropAreaStyle: {
@@ -300,15 +353,15 @@ export function ScreenshotCropDialog({
 									value={selectedSize}
 									onValueChange={setSelectedSize}
 								>
-									<SelectTrigger className="w-36">
+									<SelectTrigger className="min-w-36">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
-										{availableSizes.map(([w, h]) => {
-											const key = `${w}x${h}`;
+										{availableSizes.map((size) => {
+											const key = `${size[0]}x${size[1]}`;
 											return (
 												<SelectItem key={key} value={key}>
-													{w} x {h}
+													{sizeLabel(displayType, size)}
 												</SelectItem>
 											);
 										})}
@@ -326,7 +379,11 @@ export function ScreenshotCropDialog({
 					<Button variant="outline" onClick={handleCancel}>
 						Cancel
 					</Button>
-					<Button onClick={handleConfirm} disabled={!croppedAreaPixels}>
+					{/* Until its own image is loaded, the crop is still the previous file's. */}
+					<Button
+						onClick={handleConfirm}
+						disabled={!croppedAreaPixels || loadedFile !== file}
+					>
 						Continue
 					</Button>
 				</DialogFooter>

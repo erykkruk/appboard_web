@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
+import { withDeviceFrame } from "@/lib/screenshot-editor";
 import { cn } from "@/lib/utils";
 import type {
 	SceneAnnotation,
@@ -1174,20 +1175,7 @@ function DeviceProperties({
 					value={device.frame}
 					onValueChange={(frame) =>
 						onPatchScene({
-							device: {
-								...device,
-								frame: frame as SceneDeviceFrame,
-								// In 3D style, follow the frame with its matching model
-								// (falling back to drawn styles for model-less frames).
-								...(device.style === "3d"
-									? (() => {
-											const modelId = defaultModelForFrame(frame);
-											return modelId
-												? { modelId }
-												: { style: "realistic" as const };
-										})()
-									: {}),
-							},
+							device: withDeviceFrame(device, frame as SceneDeviceFrame),
 						})
 					}
 				>
@@ -1196,6 +1184,11 @@ function DeviceProperties({
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="iphone">iPhone</SelectItem>
+						<SelectItem value="iphone-duo">iPhone Duo (closed)</SelectItem>
+						<SelectItem value="iphone-duo-open">iPhone Duo (open)</SelectItem>
+						<SelectItem value="iphone-duo-open-upright">
+							iPhone Duo (open, upright)
+						</SelectItem>
 						<SelectItem value="android">Android phone</SelectItem>
 						<SelectItem value="ipad">iPad</SelectItem>
 						<SelectItem value="android-tablet">Android tablet</SelectItem>
@@ -1233,7 +1226,10 @@ function DeviceProperties({
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="3d">3D model (rotates for real)</SelectItem>
+								{(defaultModelForFrame(device.frame) ||
+									device.style === "3d") && (
+									<SelectItem value="3d">3D model (rotates for real)</SelectItem>
+								)}
 								{/* "photo" (Apple bezels) stays renderable for saved scenes
 								    but is no longer offered — superseded by true 3D. */}
 								{device.style === "photo" && (
@@ -1571,24 +1567,20 @@ function ExtraDeviceProperties({
 				<Label className="text-xs">Frame</Label>
 				<Select
 					value={device.frame}
-					onValueChange={(frame) => {
-						const modelId =
-							device.style === "3d" ? defaultModelForFrame(frame) : undefined;
-						onPatch({
-							frame: frame as SceneDeviceFrame,
-							...(device.style === "3d"
-								? modelId
-									? { modelId }
-									: { style: "realistic" as const }
-								: {}),
-						});
-					}}
+					onValueChange={(frame) =>
+						onPatch(withDeviceFrame(device, frame as SceneDeviceFrame))
+					}
 				>
 					<SelectTrigger>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="iphone">iPhone</SelectItem>
+						<SelectItem value="iphone-duo">iPhone Duo (closed)</SelectItem>
+						<SelectItem value="iphone-duo-open">iPhone Duo (open)</SelectItem>
+						<SelectItem value="iphone-duo-open-upright">
+							iPhone Duo (open, upright)
+						</SelectItem>
 						<SelectItem value="android">Android phone</SelectItem>
 						<SelectItem value="ipad">iPad</SelectItem>
 						<SelectItem value="android-tablet">Android tablet</SelectItem>
@@ -1616,7 +1608,9 @@ function ExtraDeviceProperties({
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value="3d">3D model (rotates for real)</SelectItem>
+						{(defaultModelForFrame(device.frame) || style === "3d") && (
+							<SelectItem value="3d">3D model (rotates for real)</SelectItem>
+						)}
 						<SelectItem value="realistic">Realistic (drawn)</SelectItem>
 						<SelectItem value="clay">Clay (custom color)</SelectItem>
 					</SelectContent>

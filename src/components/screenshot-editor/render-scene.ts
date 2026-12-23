@@ -74,18 +74,21 @@ const BEZEL_RATIO = 0.038; // outer edge → screen inset (thin, uniform)
 const BTN_PROTRUDE_RATIO = 0.012;
 const BTN_THICKNESS_RATIO = 0.016;
 
+/** `leftRadius` rounds the two left corners differently (closed iPhone Duo). */
 function roundedRectPath(
 	ctx: CanvasRenderingContext2D,
 	r: Rect,
 	radius: number,
+	leftRadius = radius,
 ): void {
 	const rad = Math.min(radius, r.width / 2, r.height / 2);
+	const leftRad = Math.min(leftRadius, r.width / 2, r.height / 2);
 	ctx.beginPath();
-	ctx.moveTo(r.x + rad, r.y);
+	ctx.moveTo(r.x + leftRad, r.y);
 	ctx.arcTo(r.x + r.width, r.y, r.x + r.width, r.y + r.height, rad);
 	ctx.arcTo(r.x + r.width, r.y + r.height, r.x, r.y + r.height, rad);
-	ctx.arcTo(r.x, r.y + r.height, r.x, r.y, rad);
-	ctx.arcTo(r.x, r.y, r.x + r.width, r.y, rad);
+	ctx.arcTo(r.x, r.y + r.height, r.x, r.y, leftRad);
+	ctx.arcTo(r.x, r.y, r.x + r.width, r.y, leftRad);
 	ctx.closePath();
 }
 
@@ -662,6 +665,13 @@ function paintDevice(
 		case "android-tablet":
 			paintTablet(ctx, d, frame);
 			return;
+		case "iphone-duo":
+			paintClosedDuo(ctx, d, frame);
+			return;
+		case "iphone-duo-open":
+		case "iphone-duo-open-upright":
+			paintOpenDuo(ctx, d, frame);
+			return;
 		case "apple-watch":
 			paintWatch(ctx, d, frame);
 			return;
@@ -725,9 +735,10 @@ function paintScreen(
 	screen: Rect,
 	radius: number,
 	fitOverride?: "cover" | "contain",
+	leftRadius = radius,
 ): void {
 	ctx.save();
-	roundedRectPath(ctx, screen, radius);
+	roundedRectPath(ctx, screen, radius, leftRadius);
 	ctx.clip();
 	if (d.screenshot) {
 		const { dest, src } = computeImageFit(
@@ -788,6 +799,7 @@ function paintBodyAndGlass(
 	bodyRadius: number,
 	rail: number,
 	buttons: Rect[],
+	leftRadius = bodyRadius,
 ): void {
 	ctx.save();
 	ctx.shadowColor = "rgba(0,0,0,0.4)";
@@ -799,7 +811,7 @@ function paintBodyAndGlass(
 		ctx.fill();
 	}
 	ctx.fillStyle = fills.body;
-	roundedRectPath(ctx, frame, bodyRadius);
+	roundedRectPath(ctx, frame, bodyRadius, leftRadius);
 	ctx.fill();
 	ctx.restore();
 
@@ -810,7 +822,7 @@ function paintBodyAndGlass(
 		height: frame.height - rail * 2,
 	};
 	ctx.fillStyle = fills.glass;
-	roundedRectPath(ctx, glass, bodyRadius - rail);
+	roundedRectPath(ctx, glass, bodyRadius - rail, leftRadius - rail);
 	ctx.fill();
 }
 
@@ -877,6 +889,127 @@ function paintPhone(
 		fillCircle(ctx, lensCx, lensCy, ih * 0.26, "#0b1a2b");
 		fillCircle(ctx, lensCx, lensCy, ih * 0.12, "#1e3a5f");
 	}
+}
+
+// Closed iPhone Duo (fractions of frame width): Apple's published dimensions,
+// with a square hinge side and the front camera in the free corner.
+const DUO_HINGE_RATIO = 0.025;
+const DUO_HINGE_INSET_RATIO = 0.0125;
+const DUO_RADIUS_RATIO = 0.16;
+const DUO_HINGE_RADIUS_RATIO = 0.022;
+const DUO_RAIL_RATIO = 0.0145;
+const DUO_BEZEL_RATIO = 0.029;
+const DUO_HINGE_BEZEL_RATIO = 0.0485;
+const DUO_CAMERA_RATIO = { radius: 0.0365, x: 0.877, y: 0.1225 } as const;
+
+/** Closed iPhone Duo with its outer display. */
+function paintClosedDuo(
+	ctx: CanvasRenderingContext2D,
+	d: DeviceRenderContext,
+	frame: Rect,
+): void {
+	const fills = resolveDeviceFills(ctx, frame, d.device, "silver");
+	const W = frame.width;
+	const hinge = W * DUO_HINGE_RATIO;
+	const hingeInset = W * DUO_HINGE_INSET_RATIO;
+	const bodyRadius = W * DUO_RADIUS_RATIO;
+	const hingeRadius = W * DUO_HINGE_RADIUS_RATIO;
+	const bezel = W * DUO_BEZEL_RATIO;
+	const hingeBezel = W * DUO_HINGE_BEZEL_RATIO;
+
+	const body: Rect = {
+		x: frame.x + hinge,
+		y: frame.y,
+		width: W - hinge,
+		height: frame.height,
+	};
+	// Twice as wide as it shows: the body covers its inner half.
+	const spine: Rect = {
+		x: frame.x,
+		y: frame.y + hingeInset,
+		width: hinge * 2,
+		height: frame.height - hingeInset * 2,
+	};
+	paintBodyAndGlass(
+		ctx,
+		body,
+		fills,
+		bodyRadius,
+		W * DUO_RAIL_RATIO,
+		[spine],
+		hingeRadius,
+	);
+
+	const screen: Rect = {
+		x: frame.x + hingeBezel,
+		y: frame.y + bezel,
+		width: W - hingeBezel - bezel,
+		height: frame.height - bezel * 2,
+	};
+	paintScreen(
+		ctx,
+		d,
+		screen,
+		bodyRadius - bezel,
+		undefined,
+		hingeRadius * 0.7,
+	);
+
+	const camX = frame.x + W * DUO_CAMERA_RATIO.x;
+	const camY = frame.y + W * DUO_CAMERA_RATIO.y;
+	const camRadius = W * DUO_CAMERA_RATIO.radius;
+	fillCircle(ctx, camX, camY, camRadius, "#000000");
+	fillCircle(ctx, camX, camY, camRadius * 0.45, "#0b1a2b");
+	fillCircle(ctx, camX, camY, camRadius * 0.2, "#1e3a5f");
+}
+
+// Open iPhone Duo (fractions of its short side, so both positions match).
+const OPEN_DUO_RADIUS_RATIO = 0.138;
+const OPEN_DUO_RAIL_RATIO = 0.008;
+const OPEN_DUO_BEZEL_RATIO = 0.0295;
+const OPEN_DUO_FOLD_RATIO = 0.05;
+
+/** Open iPhone Duo: the inner camera hides behind the display, the fold shows. */
+function paintOpenDuo(
+	ctx: CanvasRenderingContext2D,
+	d: DeviceRenderContext,
+	frame: Rect,
+): void {
+	const fills = resolveDeviceFills(ctx, frame, d.device, "silver");
+	const short = Math.min(frame.width, frame.height);
+	const bodyRadius = short * OPEN_DUO_RADIUS_RATIO;
+	const bezel = short * OPEN_DUO_BEZEL_RATIO;
+	paintBodyAndGlass(
+		ctx,
+		frame,
+		fills,
+		bodyRadius,
+		short * OPEN_DUO_RAIL_RATIO,
+		[],
+	);
+
+	const screen: Rect = {
+		x: frame.x + bezel,
+		y: frame.y + bezel,
+		width: frame.width - bezel * 2,
+		height: frame.height - bezel * 2,
+	};
+	paintScreen(ctx, d, screen, bodyRadius - bezel);
+
+	const isLandscape = frame.width > frame.height;
+	const fold = short * OPEN_DUO_FOLD_RATIO;
+	const foldX = frame.x + (frame.width - fold) / 2;
+	const foldY = frame.y + (frame.height - fold) / 2;
+	const shade = isLandscape
+		? ctx.createLinearGradient(foldX, 0, foldX + fold, 0)
+		: ctx.createLinearGradient(0, foldY, 0, foldY + fold);
+	shade.addColorStop(0, "rgba(0,0,0,0)");
+	shade.addColorStop(0.45, "rgba(0,0,0,0.08)");
+	shade.addColorStop(0.55, "rgba(255,255,255,0.08)");
+	shade.addColorStop(1, "rgba(255,255,255,0)");
+	ctx.fillStyle = shade;
+	if (isLandscape) ctx.fillRect(foldX, screen.y, fold, screen.height);
+	else ctx.fillRect(screen.x, foldY, screen.width, fold);
 }
 
 // Tablet proportions (fractions of frame width).

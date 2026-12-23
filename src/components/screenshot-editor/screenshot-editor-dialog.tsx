@@ -67,6 +67,7 @@ import {
 	getSceneOrientation,
 	reorderById,
 	type SceneOrientation,
+	storeDisplayType,
 } from "@/lib/screenshot-editor";
 import { buildDimensionMessage } from "@/lib/screenshot-validation";
 import { downloadBlobsAsZip } from "@/lib/zip";
@@ -1069,7 +1070,9 @@ export function ScreenshotEditorDialog({
 			if (dimErr) {
 				toast.error(buildDimensionMessage(dimErr));
 			} else {
-				toast.error("Failed to upload the screenshot");
+				toast.error(
+					`Failed to upload the screenshot: ${err instanceof Error ? err.message : "no answer"}`,
+				);
 			}
 		}
 	};
@@ -1083,16 +1086,16 @@ export function ScreenshotEditorDialog({
 				showCloseButton={false}
 				className="flex h-[92vh] w-[96vw] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"
 			>
-				<DialogHeader className="flex flex-row items-center justify-between gap-4 border-b border-border px-4 py-3">
+				<DialogHeader className="flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3">
 					<div className="flex flex-1 items-center gap-3">
 						<DialogTitle className="shrink-0">Screenshot editor</DialogTitle>
 						<Input
 							value={sceneName}
 							onChange={(e) => setSceneName(e.target.value)}
-							className="max-w-xs"
+							className="min-w-40 max-w-xs"
 							placeholder="Scene name"
 						/>
-						<span className="text-sm text-muted-foreground">
+						<span className="whitespace-nowrap text-sm text-muted-foreground">
 							{getDisplayTypeLabel(displayType)} · {language} · {panelWidth}×
 							{panelHeight}px
 							{panels > 1 ? ` × ${panels}` : ""}
@@ -1516,7 +1519,9 @@ function ExistingScreenshotPicker({
 	displayType: string;
 	onPick: (shot: VersionScreenshot) => void;
 }) {
-	const sameDevice = screenshots.filter((s) => s.displayType === displayType);
+	const sameDevice = screenshots.filter(
+		(s) => s.displayType === storeDisplayType(displayType),
+	);
 	const list = sameDevice.length > 0 ? sameDevice : screenshots;
 
 	return (

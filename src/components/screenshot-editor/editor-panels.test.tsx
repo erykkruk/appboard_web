@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { SceneData } from "@/lib/types";
+import type { SceneData, SceneExtraDevice } from "@/lib/types";
 
 import { LayersPanel, PropertiesPanel } from "./editor-panels";
 
@@ -249,5 +249,103 @@ describe("PropertiesPanel — annotation editing", () => {
 		await userEvent.type(textarea, "!");
 		expect(onPatchAnnotation).toHaveBeenCalled();
 		expect(onPatchAnnotation.mock.calls[0][0]).toBe("a0");
+	});
+});
+
+describe("PropertiesPanel: device frame and style", () => {
+	function renderDevice(device: SceneData["device"]) {
+		const onPatchScene = mock((patch: Partial<SceneData>) => patch);
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), device }}
+				selectedLayerId="__device"
+				{...noopPropertiesProps}
+				onPatchScene={onPatchScene}
+			/>,
+		);
+		return onPatchScene;
+	}
+
+	async function openSelect(label: string) {
+		const trigger = screen
+			.getByText(label)
+			.parentElement?.querySelector<HTMLElement>('[role="combobox"]');
+		trigger?.focus();
+		await userEvent.keyboard("{Enter}");
+	}
+
+	const placed = { offsetX: 0, offsetY: 0.12, scale: 0.72 };
+
+	test("offers the 3D model only for a frame that has one", async () => {
+		renderDevice({ ...placed, frame: "iphone-duo" });
+		await openSelect("Style");
+		expect(screen.getByRole("option", { name: /Realistic/ })).toBeInTheDocument();
+		expect(screen.queryAllByRole("option", { name: /3D model/ })).toHaveLength(0);
+		cleanup();
+
+		renderDevice({ ...placed, frame: "iphone" });
+		await openSelect("Style");
+		expect(screen.getByRole("option", { name: /3D model/ })).toBeInTheDocument();
+	});
+
+	test("picking the open iPhone Duo leaves the 3D phone behind", async () => {
+		const onPatchScene = renderDevice({
+			...placed,
+			frame: "iphone",
+			modelId: "iphone-15-pro-max",
+			style: "3d",
+		});
+		await openSelect("Frame");
+		await userEvent.click(
+			screen.getByRole("option", { name: "iPhone Duo (open)" }),
+		);
+		expect(onPatchScene.mock.calls[0][0].device).toMatchObject({
+			frame: "iphone-duo-open",
+			style: "realistic",
+		});
+	});
+
+	test("an added device follows its frame the same way", async () => {
+		const onPatchExtraDevice = mock(
+			(_id: string, patch: Partial<SceneExtraDevice>) => patch,
+		);
+		const extra: SceneExtraDevice = {
+			...placed,
+			frame: "iphone",
+			id: "d2",
+			modelId: "iphone-15-pro-max",
+			style: "3d",
+		};
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), extraDevices: [extra] }}
+				selectedLayerId="__extra:d2"
+				{...noopPropertiesProps}
+				onPatchExtraDevice={onPatchExtraDevice}
+			/>,
+		);
+		await openSelect("Frame");
+		await userEvent.click(
+			screen.getByRole("option", { name: "iPhone Duo (open)" }),
+		);
+		expect(onPatchExtraDevice.mock.calls[0][1]).toMatchObject({
+			frame: "iphone-duo-open",
+			style: "realistic",
+		});
+	});
+
+	test("an added iPhone Duo is not offered the 3D model", async () => {
+		const extra: SceneExtraDevice = { ...placed, frame: "iphone-duo", id: "d2" };
+		render(
+			<PropertiesPanel
+				scene={{ ...buildScene(0), extraDevices: [extra] }}
+				selectedLayerId="__extra:d2"
+				{...noopPropertiesProps}
+				onPatchExtraDevice={() => {}}
+			/>,
+		);
+		await openSelect("Style");
+		expect(screen.queryAllByRole("option", { name: /Realistic/ })).toHaveLength(1);
+		expect(screen.queryAllByRole("option", { name: /3D model/ })).toHaveLength(0);
 	});
 });

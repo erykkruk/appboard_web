@@ -17,7 +17,7 @@ import { useApp } from "@/hooks/use-apps";
 import { useAssets } from "@/hooks/use-assets";
 import { useVersions } from "@/hooks/use-publishing";
 import { isLocalApp } from "@/lib/apps";
-import { getDisplayTypeLabel } from "@/lib/screenshot-editor";
+import { getDisplayTypeLabel, IPHONE_DUO_CANVASES } from "@/lib/screenshot-editor";
 
 /**
  * Store display targets, in the order the stores show them. Labels come from
@@ -28,6 +28,7 @@ const IOS_DEVICES = [
   "APP_IPHONE_67",
   "APP_IPHONE_65",
   "APP_IPHONE_55",
+  ...IPHONE_DUO_CANVASES,
   "APP_IPAD_PRO_129",
 ];
 const ANDROID_DEVICES = ["phone", "sevenInch", "tenInch"];

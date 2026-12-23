@@ -70,6 +70,7 @@ import {
 	type SceneTemplate,
 } from "@/lib/scene-templates";
 import {
+	applyDisplayType,
 	applyOrientation,
 	applyPanelCount,
 	createDefaultAnnotation,
@@ -80,6 +81,7 @@ import {
 	DISPLAY_TYPE_LABELS,
 	getPanelCount,
 	getSceneOrientation,
+	IPHONE_DUO_CANVASES,
 	reorderById,
 	type SceneOrientation,
 } from "@/lib/screenshot-editor";
@@ -100,10 +102,11 @@ import { downloadBlobsAsZip } from "@/lib/zip";
 
 const DRAFT_KEY = "appboard-guest-editor-draft";
 
-/** Display types offered to guests (portrait store targets). */
+/** Display types offered to guests. */
 const GUEST_DISPLAY_TYPES = [
 	"APP_IPHONE_67",
 	"APP_IPHONE_65",
+	...IPHONE_DUO_CANVASES,
 	"APP_IPAD_PRO_129",
 	"phone",
 	"sevenInch",
@@ -192,20 +195,26 @@ function GuestEditor() {
 		() => (typeof window === "undefined" ? null : loadDraft()),
 		[],
 	);
-	const [displayType, setDisplayType] = useState(
-		draft?.displayType ?? "APP_IPHONE_67",
-	);
 	const [sceneName, setSceneName] = useState(draft?.name ?? "My screenshot");
 	const [language, setLanguage] = useState(
 		draft?.language ?? DEFAULT_LANGUAGE,
 	);
-	// Other language variants (the ACTIVE one lives in the undo history).
-	const [variants, setVariants] = useState<Record<string, SceneData>>(
-		() => draft?.scenes ?? {},
-	);
-	const [scene, setScene, history] = useSceneHistory<SceneData>(
-		() =>
+	// `variants` holds the other languages, `scene` the open one. A device change
+	// moves them all, so one undo step takes them and the selector back together.
+	const [{ displayType, scene, variants }, setDoc, history] = useSceneHistory<{
+		displayType: string;
+		scene: SceneData;
+		variants: Record<string, SceneData>;
+	}>(() => ({
+		displayType: draft?.displayType ?? "APP_IPHONE_67",
+		scene:
 			draft?.scenes?.[draft.language] ?? createDefaultScene("APP_IPHONE_67"),
+		variants: draft?.scenes ?? {},
+	}));
+	const setScene = useCallback(
+		(update: (prev: SceneData) => SceneData) =>
+			setDoc((prev) => ({ ...prev, scene: update(prev.scene) })),
+		[setDoc],
 	);
 	const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
 		"__device",
@@ -269,14 +278,17 @@ function GuestEditor() {
 	const switchLanguage = useCallback(
 		(next: string) => {
 			if (next === language) return;
-			setVariants((prev) => ({ ...prev, [language]: scene }));
-			const target =
-				variants[next] ?? (JSON.parse(JSON.stringify(scene)) as SceneData);
 			setLanguage(next);
-			setScene(() => target);
+			setDoc((prev) => ({
+				...prev,
+				scene:
+					prev.variants[next] ??
+					(JSON.parse(JSON.stringify(prev.scene)) as SceneData),
+				variants: { ...prev.variants, [language]: prev.scene },
+			}));
 			history.reset();
 		},
-		[language, scene, variants, setScene, history],
+		[language, setDoc, history],
 	);
 
 	const addLanguage = useCallback(
@@ -901,16 +913,22 @@ function GuestEditor() {
 
 	const handleDisplayTypeChange = useCallback(
 		(next: string) => {
-			setDisplayType(next);
-			setScene((prev) =>
-				applyOrientation(
-					applyPanelCount(prev, next, getPanelCount(prev)),
-					next,
-					getSceneOrientation(prev),
-				),
-			);
+			setDoc((prev) => {
+				const move = (moved: SceneData) =>
+					applyDisplayType(moved, prev.displayType, next);
+				return {
+					displayType: next,
+					scene: move(prev.scene),
+					variants: Object.fromEntries(
+						Object.entries(prev.variants).map(([lang, variant]) => [
+							lang,
+							move(variant),
+						]),
+					),
+				};
+			});
 		},
-		[setScene],
+		[setDoc],
 	);
 
 	const orientation = getSceneOrientation(scene);
@@ -1013,7 +1031,7 @@ function GuestEditor() {
 					<div className="hidden shrink-0 sm:block">
 						<ToolsMenu compact pathname="/editor" />
 					</div>
-					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground sm:inline">
+					<span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground min-[1920px]:inline">
 						Free editor · nothing leaves your browser
 					</span>
 					<Input
@@ -1023,7 +1041,7 @@ function GuestEditor() {
 						aria-label="Scene name"
 					/>
 					<Select value={displayType} onValueChange={handleDisplayTypeChange}>
-						<SelectTrigger className="w-[170px]" size="sm">
+						<SelectTrigger className="w-[180px]" size="sm">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -1070,7 +1088,7 @@ function GuestEditor() {
 							))}
 						</SelectContent>
 					</Select>
-					<span className="hidden text-xs text-muted-foreground lg:inline">
+					<span className="hidden text-xs text-muted-foreground min-[1440px]:inline">
 						{panelWidth}×{scene.height}px{panels > 1 ? ` × ${panels}` : ""}
 					</span>
 				</div>

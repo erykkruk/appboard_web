@@ -59,14 +59,11 @@ export const SCENE_TEMPLATES: SceneTemplate[] = [
 				device: {
 					...scene.device!,
 					groundShadow: true,
-					// True WebGL iPhone sells the hero shot.
-					modelId: "iphone-15-pro-max",
 					offsetY: 0.16,
 					rotation: -8,
 					rotationX: 18,
 					rotationY: 26,
 					scale: 0.78,
-					style: "3d",
 				},
 				textLayers: [
 					headline(
@@ -247,7 +244,7 @@ export const SCENE_TEMPLATES: SceneTemplate[] = [
 		},
 		description: "Two-panel panorama, device crossing the seam",
 		id: "panorama-duo",
-		name: "Panorama duo",
+		name: "Two-device panorama",
 	},
 	{
 		build: (displayType) => {
@@ -950,7 +947,7 @@ SCENE_TEMPLATES.push({
 	},
 	description: "Two angled devices side by side — before & after",
 	id: "device-duo",
-	name: "Device duo",
+	name: "Two devices",
 });
 
 // ---------------------------------------------------------------------------
@@ -1178,6 +1175,9 @@ export const PANORAMA_TEMPLATES: PanoramaTemplate[] = [
 				panels,
 			);
 			const height = base.height;
+			// Shapes are sized by width but placed by height: keep them below the
+			// headline on panels wider than a phone.
+			const fit = Math.min(1, (height * panels) / base.width / 2);
 			const last = panels - 1;
 			const heads = [
 				"Adventure\nstarts here",
@@ -1212,14 +1212,14 @@ export const PANORAMA_TEMPLATES: PanoramaTemplate[] = [
 					{
 						...createShapeAnnotation("pano-squiggle", "squiggle", base),
 						color: "#9a3412",
-						width: 0.6 / panels,
+						width: (0.6 * fit) / panels,
 						x: panelX(0, 0.5, panels),
 						y: 0.155,
 					},
 					{
 						...createShapeAnnotation("pano-star", "rating", base),
 						color: "#9a3412",
-						width: 0.7 / panels,
+						width: (0.7 * fit) / panels,
 						x: panelX(last, 0.5, panels),
 						y: 0.17,
 					},

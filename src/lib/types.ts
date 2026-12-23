@@ -660,6 +660,21 @@ export interface AppReviewDetail {
 	attachments: ReviewAttachment[];
 }
 
+/** Part of the answer when a language is added with the screenshots of another. */
+export interface ScreenshotsCopyOutcome {
+	screenshotsCopied?: number;
+	screenshotsCopyError?: boolean;
+	screenshotsCopyReason?: string;
+}
+
+export interface VersionScreenshots {
+	screenshots: VersionScreenshot[];
+	/** Display types the store did not answer for: unknown, not empty. */
+	unavailableDisplayTypes?: string[];
+	/** Why, by display type. */
+	unavailableReasons?: Record<string, string>;
+}
+
 export interface VersionScreenshot {
 	externalId: string;
 	language: string;
@@ -702,6 +717,9 @@ export type SceneScreenshotFit = "cover" | "contain";
 export type SceneBackgroundFit = "cover" | "contain" | "stretch";
 export type SceneDeviceFrame =
 	| "iphone"
+	| "iphone-duo"
+	| "iphone-duo-open"
+	| "iphone-duo-open-upright"
 	| "android"
 	| "ipad"
 	| "android-tablet"
@@ -1280,6 +1298,8 @@ export interface SplitPreviewResult {
 	targetWidth: number;
 	targetHeight: number;
 	suggestedParts: number;
+	/** The accepted size whose shape fits the picture. */
+	suggestedSize?: { height: number; width: number };
 	previewUrl: string;
 }
 

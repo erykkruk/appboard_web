@@ -26,6 +26,7 @@ import {
 import type { SceneData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { canvasToPng } from "./export-scene";
 import { renderScene, type RenderImages } from "./render-scene";
 
 export interface SceneCanvasHandle {
@@ -184,26 +185,13 @@ export const SceneCanvas = forwardRef<SceneCanvasHandle, SceneCanvasProps>(
 					// Guarantee custom and Google fonts are registered before the
 					// off-screen draw so the exported PNG uses the real glyphs.
 					await ensureSceneFontsLoaded(scene);
-					return new Promise<Blob | null>((resolve) => {
-						const exportCanvas = document.createElement("canvas");
-						exportCanvas.width = scene.width;
-						exportCanvas.height = scene.height;
-						const ctx = exportCanvas.getContext("2d");
-						if (!ctx) {
-							resolve(null);
-							return;
-						}
-						renderScene(ctx, scene, images);
-						try {
-							exportCanvas.toBlob(
-								(blob) => resolve(blob),
-								"image/png",
-							);
-						} catch {
-							// Tainted canvas (remote image without CORS headers).
-							resolve(null);
-						}
-					});
+					const exportCanvas = document.createElement("canvas");
+					exportCanvas.width = scene.width;
+					exportCanvas.height = scene.height;
+					const ctx = exportCanvas.getContext("2d");
+					if (!ctx) return null;
+					renderScene(ctx, scene, images);
+					return canvasToPng(exportCanvas);
 				},
 			}),
 			[scene, images],

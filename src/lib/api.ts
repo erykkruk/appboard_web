@@ -99,6 +99,7 @@ import type {
 	SceneData,
 	ScreenshotDimensionErrorData,
 	ScreenshotScene,
+	ScreenshotsCopyOutcome,
 	ScreenshotValidationResult,
 	SettingRow,
 	Settings,
@@ -130,7 +131,7 @@ import type {
 	UpdatePurchaseInput,
 	VersionDetail,
 	VersionInfo,
-	VersionScreenshot,
+	VersionScreenshots,
 	WorkspaceOverview,
 } from "./types";
 import type { VaultParams, VaultSetupPayload } from "./vault-crypto";
@@ -818,7 +819,7 @@ export const api = {
 			locale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string }>(
+			fetchApi<{ added: boolean; language: string } & ScreenshotsCopyOutcome>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations`,
 				{
 					body: JSON.stringify({
@@ -835,7 +836,13 @@ export const api = {
 			sourceLocale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string; translated: boolean }>(
+			fetchApi<
+				{
+					added: boolean;
+					language: string;
+					translated: boolean;
+				} & ScreenshotsCopyOutcome
+			>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations/translate`,
 				{
 					body: JSON.stringify({
@@ -1037,7 +1044,7 @@ export const api = {
 			displayType?: string,
 			copyLocalizations?: boolean,
 		) =>
-			fetchApi<{ copied: number }>(
+			fetchApi<{ copied: number; results?: { error?: string }[] }>(
 				`/api/apps/${appId}/publishing/screenshots/copy`,
 				{
 					body: JSON.stringify({
@@ -1125,9 +1132,9 @@ export const api = {
 				`/api/apps/${appId}/publishing/versions/${versionId}`,
 			),
 		versionScreenshots: (appId: string, versionId: string) =>
-			fetchApi<{ screenshots: VersionScreenshot[] }>(
+			fetchApi<VersionScreenshots>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/screenshots`,
-			).then((r) => r.screenshots),
+			),
 		versions: (appId: string) =>
 			fetchApi<{ versions: AppVersion[]; source?: "live" | "cache" }>(
 				`/api/apps/${appId}/publishing/versions`,
