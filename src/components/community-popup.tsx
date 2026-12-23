@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useDeploymentMode } from "@/hooks/use-deployment-mode";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { capture } from "@/lib/analytics";
 import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
 
@@ -103,9 +104,13 @@ export function CommunityPopup({ delayMs = SHOW_DELAY_MS }: { delayMs?: number }
 	);
 }
 
-/** Community invite shown only on self-hosted (free) deployments. */
+/**
+ * Community invite shown only on self-hosted (free) deployments. Not on a
+ * phone: people open the panel there to approve changes, and it covers them.
+ */
 export function SelfHostedCommunityPopup() {
 	const { isSelfHosted, isLoading } = useDeploymentMode();
-	if (isLoading || !isSelfHosted) return null;
+	const isMobile = useIsMobile();
+	if (isLoading || !isSelfHosted || isMobile) return null;
 	return <CommunityPopup />;
 }

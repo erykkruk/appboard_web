@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bot,
   Clock,
   CloudCog,
   CreditCard,
@@ -134,6 +135,15 @@ export const APP_NAV_SECTIONS: NavSection[] = [
 /** Every app page, flat, in section order. */
 export const APP_NAV: NavItem[] = APP_NAV_SECTIONS.flatMap((section) => section.items);
 
+/**
+ * App pages that work on a phone: reading and approving texts, where the link
+ * of an assistant leads. They bring their own small header, so on a phone the
+ * global bar steps aside.
+ */
+export function isPhoneAppPage(pathname: string): boolean {
+  return /^\/apps\/[^/]+\/(?:fixes|publish)\/?$/.test(pathname);
+}
+
 /** Version navigation, relative to `/apps/:appId/versions/:versionId`. */
 export const VERSION_NAV: NavItem[] = [
   { label: "Languages", icon: Globe, suffix: "/languages" },
@@ -148,6 +158,7 @@ export const VERSION_NAV: NavItem[] = [
 /** Settings navigation, absolute hrefs. */
 export const SETTINGS_NAV: NavItem[] = [
   { label: "General", icon: Settings, href: "/settings" },
+  { label: "AI agents", icon: Bot, href: "/settings/agents" },
   { label: "Features", icon: ToggleLeft, href: "/settings/features" },
   { label: "Prompts", icon: MessageSquareText, href: "/settings/prompts" },
   { label: "Monetization", icon: CreditCard, href: "/settings/monetization" },

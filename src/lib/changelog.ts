@@ -7,9 +7,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.32.0",
+    serverVersion: "0.32.0",
+    date: "2026-12-24",
+    changes: [
+      "New page Settings > AI agents: connect an assistant such as Claude, Codex, Grok Build or VS Code to AppBoard. Create a key, copy the text for your assistant and ask it to improve your store texts",
+      "You choose what a key may do. With 'Drafts only' (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With 'Full access' it can do everything you can do here except managing keys. You can revoke a key at any time",
+      "Publish shows the text in the store and your new text for every pending text change, also for apps with a store connection. 'Keep the store text' throws one change out, 'Remove this language' a language the store does not have, and 'Undo' in the message brings the texts back. A text that is too long for the store is marked",
+      "If the texts change while you read them on Publish, for example because an assistant saves another draft, AppBoard shows the new ones and asks you to read them before anything goes to the store. Push to App Store in the app header asks too, and its details list the texts of the version editor as well",
+      "Text & keywords saves only the fields you changed. A draft that an assistant saved in the meantime stays",
+      "Google Play titles are checked against 30 characters, the limit of Google Play",
+      "Publish and Fixes open on a phone, so you can read and approve changes there",
+      "A link to a page in AppBoard opens that page after you sign in, not the dashboard",
+    ],
+  },
+  {
     version: "0.31.0",
     serverVersion: "0.31.0",
-    date: "2026-12-22",
+    date: "2026-12-24",
     changes: [
       "iPhone Duo screenshots: Previews & Screenshots has a new iPhone Duo tab to upload, order, copy and delete them on the App Store. The outer and the inner display share one set of up to 10 screenshots per language, as in App Store Connect. Crop Screenshot starts on the display and orientation your file was made for",
       "Screenshot editor: two new canvases, iPhone Duo (outer) 1398 x 2034 and iPhone Duo (inner) 2853 x 2007, and three drawn frames: closed, open and open upright. Every template works on both. The free editor has them too",
@@ -22,14 +37,17 @@ export const CHANGELOG: ChangelogEntry[] = [
   },
   {
     version: "0.30.1",
-    serverVersion: "0.30.4",
-    date: "2026-12-22",
+    serverVersion: "0.30.5",
+    date: "2026-12-24",
     changes: [
       "Publishing to the App Store now tells you when Apple refused a change, for which language and why. The refused text stays in your draft, so you can correct it and publish again. Before, it could show as published although it never reached App Store Connect",
       "Push to App Store in the app header also sends the texts edited outside the version editor. Texts you saved there before this update stay on the Publish page, because the store may have newer ones by now: compare them there first",
       "App Store apps: before you see the text in the store, AppBoard reads it again from App Store Connect (at most every 10 minutes). Texts changed there no longer hide behind an old copy, and Sync All is not needed for them. Google Play texts are still read when you press Sync All",
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
+      "If you edited the same field in Text & keywords and in the version editor, the store gets the later edit. When that edit replaces an unsent text of the other editor, AppBoard says so and lets you copy the old text",
+      "A text you or an assistant save while a publish is running is not sent with it. It waits for the next publish. While one person publishes an app, a second one is asked to try again a moment later",
       "A failed app audit shows the reason instead of [object Object]",
+      "Rankings by version: new measurements of apps that are not in every App Store country get their version. Older ones stay under Unknown version. The tracker matches keywords with the listing in the language of the market",
     ],
   },
   {

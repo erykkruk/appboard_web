@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { loginPath } from "@/lib/login-redirect";
+
 // /editor is the free no-account screenshot editor (client-only, nothing is
 // persisted server-side); /register must be reachable for its sign-up CTA.
 // /aso-check is the free no-account ASO check-up (browser-computed).
@@ -16,13 +18,15 @@ const PUBLIC_PATHS = [
 ];
 
 export function proxy(request: NextRequest) {
-	const { pathname } = request.nextUrl;
+	const { pathname, search } = request.nextUrl;
 
-	// Skip API routes, the PostHog ingestion proxy (guests in /editor are
-	// anonymous - redirecting their events to /login would drop them), Next.js
-	// internals and static assets (paths with a file extension)
+	// Skip API routes, the MCP address (agents bring a key, not a cookie), the
+	// PostHog ingestion proxy (guests in /editor are anonymous - redirecting
+	// their events to /login would drop them), Next.js internals and static
+	// assets (paths with a file extension)
 	if (
 		pathname.startsWith("/api") ||
+		pathname.startsWith("/mcp") ||
 		pathname.startsWith("/ingest") ||
 		pathname.startsWith("/_next") ||
 		pathname.startsWith("/favicon") ||
@@ -39,7 +43,7 @@ export function proxy(request: NextRequest) {
 
 	// No session cookie → redirect to login (unless already on public page)
 	if (!sessionToken && !isPublic) {
-		return NextResponse.redirect(new URL("/login", request.url));
+		return NextResponse.redirect(new URL(loginPath(pathname + search), request.url));
 	}
 
 	// Don't redirect authenticated users away from login —

@@ -30,6 +30,7 @@ import { VersionDialog } from "@/components/version-dialog";
 import { useApps } from "@/hooks/use-apps";
 import { useFeatureFilter } from "@/hooks/use-features";
 import { useAppSelection } from "@/lib/app-selection-context";
+import { isPhoneAppPage } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /** From this many apps on, the switcher gets a search box. */
@@ -91,8 +92,13 @@ export function TopNav() {
   const selectedCount = mounted ? selection.selectedIds.size : 0;
 
   return (
-    <header className="sticky top-0 z-40 shrink-0 border-border border-b bg-background">
-      <div className="flex h-14 items-center gap-3 px-4">
+    <header
+      className={cn(
+        "sticky top-0 z-40 shrink-0 border-border border-b bg-background",
+        isPhoneAppPage(pathname) && "max-md:hidden",
+      )}
+    >
+      <div className="flex h-14 items-center gap-3 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none]">
         <Link href="/dashboard" className="font-bold text-sm tracking-tight">
           AppBoard
         </Link>

@@ -1,3 +1,4 @@
+import { loginPath } from "./login-redirect";
 import type {
 	AgeRating,
 	AgeRatingInput,
@@ -6,6 +7,8 @@ import type {
 	AiModel,
 	AiResponse,
 	AiStatus,
+	ApiKey,
+	ApiKeyAccess,
 	App,
 	AppAiPrompt,
 	AppDevice,
@@ -34,6 +37,7 @@ import type {
 	CategoriesData,
 	ConnectStoreData,
 	ConnectStoreResponse,
+	CreatedApiKey,
 	CreateGroupInput,
 	CreatePurchaseInput,
 	CreateSubscriptionInput,
@@ -125,6 +129,7 @@ import type {
 	TrackingSummary,
 	TranslateLocalizationRequest,
 	TranslateRequest,
+	UndoListing,
 	UpdateCategoriesInput,
 	UpdateCopyrightResult,
 	UpdateLocalizationResult,
@@ -156,6 +161,9 @@ class ApiError extends Error {
 	}
 }
 
+/** Only writes one row, so it is quick or it is lost. */
+const DRAFT_SAVE_TIMEOUT_MS = 30_000;
+
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 	const res = await fetch(`${API_URL}${path}`, {
 		headers: { "Content-Type": "application/json", ...options?.headers },
@@ -165,7 +173,8 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 		if (res.status === 401 && typeof window !== "undefined") {
 			// Call Better Auth sign-out to clear HttpOnly session cookie
 			await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => {});
-			window.location.href = "/login";
+			const { hash, pathname, search } = window.location;
+			window.location.href = loginPath(pathname + search + hash);
 			throw new ApiError(401, "UNAUTHORIZED");
 		}
 		if (res.status === 423 && typeof window !== "undefined") {
@@ -202,6 +211,20 @@ function toQuery(params: Record<string, string | boolean | undefined>): string {
 }
 
 export const api = {
+	/** Keys for assistants and scripts. All three need a person's session. */
+	apiKeys: {
+		create: (data: { access: ApiKeyAccess; name: string }) =>
+			fetchApi<CreatedApiKey>("/api/auth/api-keys", {
+				body: JSON.stringify(data),
+				method: "POST",
+			}),
+		list: () => fetchApi<ApiKey[]>("/api/auth/api-keys"),
+		revoke: (id: string) =>
+			fetchApi<{ revoked: boolean }>(`/api/auth/api-keys/${id}`, {
+				method: "DELETE",
+			}),
+	},
+
 	bulk: {
 		apply: (body: BulkCopyRequest) =>
 			fetchApi<BulkCopyResult>("/api/apps/bulk-copy", {
@@ -792,10 +815,15 @@ export const api = {
 				doNotTranslateFields?: string[];
 				translationInstructions?: string;
 			},
+			/** Set when texts that were just thrown out come back. */
+			undo?: UndoListing,
 		) =>
 			fetchApi<SavedListingDraft>(`/api/apps/${appId}/listings/${language}`, {
-				body: JSON.stringify(data),
+				body: JSON.stringify({ ...data, undo }),
 				method: "PUT",
+				// The text editor sends its saves one after another, so one that
+				// never gets an answer must not hold back the rest.
+				signal: AbortSignal.timeout(DRAFT_SAVE_TIMEOUT_MS),
 			}),
 		publishCategories: (appId: string) =>
 			fetchApi<{ success: boolean }>(

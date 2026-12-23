@@ -5,24 +5,20 @@ import { Check, Copy, Download, KeyRound } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
-import { InlineDiff } from "@/components/diff/inline-diff";
 import { FlowSteps } from "@/components/flow-steps";
-import { Badge } from "@/components/ui/badge";
+import { LoadFailed } from "@/components/publish/load-failed";
+import {
+  fieldLabel,
+  inStoreOrder,
+  TextChanges,
+} from "@/components/publish/text-changes";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useListingDiffs } from "@/hooks/use-listing-diffs";
-import { useMarkPublished } from "@/hooks/use-listings";
-import { computeDiff } from "@/lib/diff";
-import { getListingFieldLabel } from "@/lib/field-labels";
-import { listingFieldsFor } from "@/lib/listing-limits";
+import { useKeepStoreText, useMarkPublished } from "@/hooks/use-listings";
+import { diffEntries, useReadChanges } from "@/hooks/use-read-changes";
 import type { ListingDiff, Platform } from "@/lib/types";
-
-/** The name the store console uses for a field, so the paste matches the form. */
-function labelFor(platform: Platform, field: string): string {
-  const spec = listingFieldsFor(platform).find((f) => f.key === field);
-  return spec?.label ?? getListingFieldLabel(field);
-}
 
 /** Plain text a person can paste into a store console, field by field. */
 function changesAsText(platform: Platform, diffs: ListingDiff[]): string {
@@ -30,8 +26,8 @@ function changesAsText(platform: Platform, diffs: ListingDiff[]): string {
     .map((d) =>
       [
         `== ${d.language} ==`,
-        ...d.fields.map(
-          (f) => `${labelFor(platform, f.field)}:\n${f.newValue ?? ""}`,
+        ...inStoreOrder(platform, d.fields).map(
+          (f) => `${fieldLabel(platform, f.field)}:\n${f.newValue ?? ""}`,
         ),
       ].join("\n\n"),
     )
@@ -42,10 +38,10 @@ function csvCell(value: string | null): string {
   return `"${(value ?? "").replace(/"/g, '""')}"`;
 }
 
-function changesAsCsv(diffs: ListingDiff[]): string {
+function changesAsCsv(platform: Platform, diffs: ListingDiff[]): string {
   const rows = [["language", "field", "store value", "new value"].join(",")];
   for (const d of diffs) {
-    for (const f of d.fields) {
+    for (const f of inStoreOrder(platform, d.fields)) {
       rows.push(
         [d.language, f.field, csvCell(f.oldValue), csvCell(f.newValue)].join(","),
       );
@@ -91,7 +87,15 @@ export function PublicPublishView({
   storeType?: string;
 }) {
   const diffs = useListingDiffs(appId);
-  const markPublished = useMarkPublished(appId);
+  const markPublished = useMarkPublished(
+    appId,
+    useReadChanges(
+      diffs,
+      diffEntries,
+      "Paste them into the store, then try again.",
+    ),
+  );
+  const keepStoreText = useKeepStoreText(appId, platform);
   const list = useMemo(() => diffs.data ?? [], [diffs.data]);
   const changed = list.reduce((n, d) => n + d.fields.length, 0);
   const consoleName =
@@ -100,16 +104,22 @@ export function PublicPublishView({
 
   if (diffs.isLoading) {
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
+      <div className="mx-auto w-full max-w-4xl space-y-4 p-6 max-md:p-4">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-48 w-full rounded-xl" />
       </div>
     );
   }
 
+  if (!diffs.data || (diffs.isError && changed === 0)) {
+    return <LoadFailed onRetry={diffs.refetch} />;
+  }
+
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
-      <FlowSteps current="publish" />
+    <div className="mx-auto w-full max-w-4xl space-y-4 p-6 max-md:p-4">
+      <div className="max-md:hidden">
+        <FlowSteps current="publish" />
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-bold text-xl tracking-tight">Publish</h1>
@@ -120,7 +130,7 @@ export function PublicPublishView({
           </p>
         </div>
         {changed > 0 && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => copy(changesAsText(platform, list), "All changes")}>
               <Copy className="mr-1.5 h-3.5 w-3.5" />
               Copy all changes
@@ -131,7 +141,7 @@ export function PublicPublishView({
               onClick={() =>
                 download(
                   `${appName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-listing-changes.csv`,
-                  changesAsCsv(list),
+                  changesAsCsv(platform, list),
                 )
               }
             >
@@ -142,47 +152,16 @@ export function PublicPublishView({
         )}
       </div>
 
-      {list.map((d) => (
-        <Card key={d.language}>
-          <CardHeader>
-            <CardTitle className="text-base">
-              {d.language}
-              <Badge variant="outline" className="ml-2 font-normal">
-                {d.fields.length} field{d.fields.length === 1 ? "" : "s"}
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {d.fields.map((f) => {
-              const { segments, mode } = computeDiff(f.oldValue ?? "", f.newValue ?? "");
-              return (
-                <div key={f.field} className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-sm">{labelFor(platform, f.field)}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => copy(f.newValue ?? "", labelFor(platform, f.field))}
-                    >
-                      <Copy className="mr-1.5 h-3.5 w-3.5" />
-                      Copy
-                    </Button>
-                  </div>
-                  <div className="rounded-md border bg-muted/30 p-3 font-mono text-sm">
-                    {f.oldValue ? (
-                      <InlineDiff segments={segments} mode={mode === "line" ? "line-by-line" : "inline"} />
-                    ) : (
-                      <span className="rounded bg-green-500/20 px-0.5 text-green-400 whitespace-pre-wrap">
-                        {f.newValue}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ))}
+      {changed > 0 && (
+        <TextChanges
+          appId={appId}
+          disabled={markPublished.isPending}
+          keepStoreText={keepStoreText}
+          languages={list}
+          onCopy={copy}
+          platform={platform}
+        />
+      )}
 
       {changed > 0 && (
         <Card>
@@ -196,7 +175,8 @@ export function PublicPublishView({
             </div>
             <Button
               size="sm"
-              disabled={markPublished.isPending}
+              // The text being thrown out must not count as pasted.
+              disabled={markPublished.isPending || keepStoreText.isPending}
               onClick={() =>
                 markPublished.mutate(undefined, {
                   onError: (err) =>

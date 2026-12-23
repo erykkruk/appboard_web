@@ -313,6 +313,8 @@ export interface ListingDiffField {
 }
 
 export interface ListingDiff {
+	/** The store has no texts in this language. */
+	isNewLanguage?: boolean;
 	language: string;
 	fields: ListingDiffField[];
 }
@@ -485,13 +487,49 @@ export interface GenerateListingFieldRequest {
 	platform: string;
 }
 
+/** "drafts" prepares texts and cannot publish, "full" does what a person does here. */
+export type ApiKeyAccess = "drafts" | "full";
+
+export interface ApiKey {
+	/** Missing while the backend is older than this panel: such a key is full. */
+	access?: ApiKeyAccess;
+	createdAt: string;
+	id: string;
+	lastUsedAt: string | null;
+	name: string;
+	/** The first characters of the key, all that can be shown again. */
+	prefix: string;
+	revokedAt: string | null;
+}
+
+export interface CreatedApiKey
+	extends Pick<ApiKey, "access" | "id" | "name" | "prefix"> {
+	/** The whole key. No other answer has it. */
+	token: string;
+}
+
+/** One text that differs from the store. `source` names the draft it sits in. */
+export interface PublishingDiff extends ListingDiffField {
+	/** "version" = the App Store version editor, "listing" = the listing draft. */
+	source: "listing" | "version";
+}
+
+export interface UndoListing {
+	/** The fields that were older texts (`isLeftover`) and are again. */
+	leftoverFields: string[];
+}
+
 export interface PendingListingChange {
+	/** Missing while the backend is older than this panel. */
+	diffs?: PublishingDiff[];
 	fields: string[];
 	/**
 	 * Texts that wait since before Push to App Store sent listing texts, so they
 	 * may be out of date. The newer texts of the language are an entry of their own.
 	 */
 	isLeftover?: boolean;
+	/** The store has no texts in this language. */
+	isNewLanguage?: boolean;
 	language: string;
 }
 
@@ -618,6 +656,10 @@ export interface UpdateLocalizationResult {
 }
 
 export interface SavedListingDraft {
+	/** Fields an undo left alone: somebody has saved another text since. */
+	changedSince?: string[];
+	/** The language is gone: its last text was cleared and the store has none. */
+	isRemoved?: true;
 	listing: Listing;
 	/** Texts that waited in the version editor and are gone now. */
 	replacedVersionDraft?: ReplacedTexts;

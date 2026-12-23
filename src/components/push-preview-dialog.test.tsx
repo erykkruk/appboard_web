@@ -8,11 +8,18 @@ import {
   test,
 } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { toast } from "sonner";
 
 import { api } from "@/lib/api";
 import type { PublishReportItem, PushPreview } from "@/lib/types";
 
 import { PushPreviewDialog } from "./push-preview-dialog";
+
+const change = (language: string, field: string) => ({
+  diffs: [{ field, newValue: `new ${field}`, oldValue: null, source: "listing" as const }],
+  fields: [field],
+  language,
+});
 
 const PREVIEW: PushPreview = {
   ageRating: { configured: false },
@@ -20,10 +27,7 @@ const PREVIEW: PushPreview = {
   categories: null,
   isIos: true,
   listings: {
-    changes: [
-      { fields: ["title"], language: "en-US" },
-      { fields: ["title"], language: "pl" },
-    ],
+    changes: [change("en-US", "title"), change("pl", "title")],
     count: 2,
   },
   privacy: { configured: false },
@@ -63,16 +67,43 @@ function open(isIos: boolean, onComplete = () => {}, onOpenChange = () => {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  const dialog = (isOpen: boolean) => (
     <QueryClientProvider client={client}>
       <PushPreviewDialog
         appId="app-1"
         isIos={isIos}
         onComplete={onComplete}
         onOpenChange={onOpenChange}
-        open
+        open={isOpen}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
+  );
+  const { rerender } = render(dialog(true));
+  return { setOpen: (isOpen: boolean) => rerender(dialog(isOpen)) };
+}
+
+const pushAllButton = () => screen.getByRole("button", { name: /push all/i });
+
+/** What the backend answers after somebody saved a German text. */
+function saveGermanText() {
+  spies.push(
+    spyOn(api.publishing, "pushPreview").mockResolvedValue({
+      ...PREVIEW,
+      categories: { primaryCategory: "TRAVEL", secondaryCategory: null },
+      listings: {
+        changes: [
+          ...PREVIEW.listings.changes,
+          {
+            diffs: [
+              { field: "title", newValue: "Reisen", oldValue: "Trips", source: "listing" },
+            ],
+            fields: ["title"],
+            language: "de-DE",
+          },
+        ],
+        count: 3,
+      },
+    }),
   );
 }
 
@@ -115,6 +146,76 @@ describe("PushPreviewDialog", () => {
     expect(await screen.findByRole("button", { name: /done/i })).toBeTruthy();
     expect(publish.mock.calls).toEqual([["app-1", { skipLeftovers: true }]]);
     expectNothingFailed();
+  });
+
+  test("sends nothing that was saved after the dialog was opened, before it was read", async () => {
+    const { publish } = stubApi([]);
+    const publishCategories = spyOn(api.listings, "publishCategories").mockResolvedValue({});
+    spies.push(publishCategories);
+    open(true);
+    await screen.findByText("pl");
+    saveGermanText();
+
+    fireEvent.click(pushAllButton());
+
+    expect(
+      await screen.findByText(
+        "There are new changes: de-DE. Read them, then try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("de-DE")).toBeInTheDocument();
+    expect(publish).not.toHaveBeenCalled();
+    expect(publishCategories).not.toHaveBeenCalled();
+
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    fireEvent.click(pushAllButton());
+    await screen.findByRole("button", { name: /done/i });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publishCategories).toHaveBeenCalledTimes(1);
+    expectNothingFailed();
+  });
+
+  test("a list that changed while the dialog was closed needs no message", async () => {
+    const info = spyOn(toast, "info");
+    spies.push(info);
+    stubApi([]);
+    const { setOpen } = open(true);
+    await screen.findByText("pl");
+    setOpen(false);
+    saveGermanText();
+    setOpen(true);
+
+    expect(await screen.findByText("de-DE")).toBeInTheDocument();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  test("shows the texts of both editors", async () => {
+    const change = { newValue: "New text", oldValue: "Old text" };
+    stubApi([], {
+      preview: {
+        ...PREVIEW,
+        listings: {
+          changes: [
+            {
+              diffs: [{ ...change, field: "title", source: "listing" }],
+              fields: ["title"],
+              language: "en-US",
+            },
+            {
+              diffs: [{ ...change, field: "whatsNew", source: "version" }],
+              fields: ["whatsNew"],
+              language: "pl",
+            },
+          ],
+          count: 2,
+        },
+      },
+    });
+    open(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Show details" }));
+
+    expect(screen.getAllByText("1 field")).toHaveLength(2);
+    expect(screen.getAllByText("Old").length + screen.getAllByText("New").length).toBe(4);
   });
 
   test("shows what App Store Connect refused instead of success", async () => {
@@ -192,15 +293,9 @@ describe("PushPreviewDialog", () => {
   });
 
   test("shows a new text without the older one of the same language", async () => {
-    const text = (field: string) => ({ field, newValue: `new ${field}`, oldValue: null });
-    spies.push(
-      spyOn(api.listings, "diffs").mockResolvedValue([
-        { fields: [text("fullDesc"), text("title")], language: "en-US" },
-      ]),
-    );
     const changes = [
-      { fields: ["title"], language: "en-US" },
-      { fields: ["fullDesc"], isLeftover: true, language: "en-US" },
+      change("en-US", "title"),
+      { ...change("en-US", "fullDesc"), isLeftover: true },
     ];
     stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });
     open(true);
@@ -209,6 +304,49 @@ describe("PushPreviewDialog", () => {
 
     expect(await screen.findByText("new title")).toBeInTheDocument();
     expect(screen.queryByText("new fullDesc")).toBeNull();
+  });
+
+  test("sends nothing through a server that would send the older texts too", async () => {
+    const changes = PREVIEW.listings.changes.map(({ fields, language }) => ({ fields, language }));
+    const { publish } = stubApi([], {
+      preview: { ...PREVIEW, listings: { changes, count: 2 } },
+    });
+
+    await openAndPush(true);
+
+    expect(await refusals()).toMatch(/server is being updated/i);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  test("does not call the store up to date when the changes did not load", async () => {
+    stubApi([]);
+    const load = spyOn(api.publishing, "pushPreview").mockRejectedValue(new Error("HTTP 500"));
+    spies.push(load);
+    open(true);
+
+    const retry = await screen.findByRole("button", { name: /try again/i });
+    expect(screen.queryByText(/up to date/i)).toBeNull();
+    load.mockResolvedValue(PREVIEW);
+    fireEvent.click(retry);
+
+    expect(await screen.findByText("pl")).toBeInTheDocument();
+  });
+
+  test("does not call the store up to date from an earlier answer", async () => {
+    stubApi([], {
+      preview: { ...PREVIEW, listings: { changes: [], count: 0 } },
+    });
+    const { setOpen } = open(true);
+    await screen.findByText(/up to date/i);
+    setOpen(false);
+
+    spies.push(
+      spyOn(api.publishing, "pushPreview").mockRejectedValue(new Error("offline")),
+    );
+    setOpen(true);
+
+    expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
+    expect(screen.queryByText(/up to date/i)).toBeNull();
   });
 
   test("does not call the store up to date while older texts wait", async () => {

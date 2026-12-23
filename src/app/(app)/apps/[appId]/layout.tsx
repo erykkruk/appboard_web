@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowLeft,
   ChevronDown,
   KeyRound,
   Loader2,
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useApp } from "@/hooks/use-apps";
-import { useFeatureFilter } from "@/hooks/use-features";
+import { useFeatureFilter, useIsFeatureEnabled } from "@/hooks/use-features";
 import { useCreateVersion, useVersions } from "@/hooks/use-publishing";
 import { isLocalApp } from "@/lib/apps";
 import { api } from "@/lib/api";
@@ -36,6 +37,7 @@ import {
   APP_NAV_SECTIONS,
   appNavItemHref,
   isAppNavItemActive,
+  isPhoneAppPage,
   type NavItem,
   supportsRankTracking,
   VERSION_NAV,
@@ -53,8 +55,15 @@ const STATE_BAR_COLORS: Record<string, string> = {
 };
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { appId } = useParams<{ appId: string }>();
+  const canPublish = useIsFeatureEnabled("PUBLISHING");
   return (
-    <MobileGate>
+    // A phone that got lost here finds the page an assistant links to.
+    <MobileGate
+      backHref={canPublish ? `/apps/${appId}/publish` : undefined}
+      backLabel={canPublish ? "Review pending changes" : undefined}
+      open={isPhoneAppPage(usePathname())}
+    >
       <AppWorkspace>{children}</AppWorkspace>
     </MobileGate>
   );
@@ -224,7 +233,25 @@ function AppWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="shrink-0 border-border border-b bg-background">
+      {/* All a phone gets of this bar: which app it is and the way back. */}
+      <div className="flex shrink-0 items-center gap-2 border-border border-b px-1 py-0.5 md:hidden">
+        <Button variant="ghost" size="icon" className="size-11" asChild>
+          <Link href="/dashboard" aria-label="Back to all apps">
+            <ArrowLeft />
+          </Link>
+        </Button>
+        {app.data?.iconUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={app.data.iconUrl}
+            alt=""
+            className="h-7 w-7 shrink-0 rounded-md"
+            referrerPolicy="no-referrer"
+          />
+        )}
+        <span className="truncate font-medium text-sm">{app.data?.name}</span>
+      </div>
+      <div className="shrink-0 border-border border-b bg-background max-md:hidden">
         <div className="flex h-11 items-center gap-1 overflow-x-auto px-4">
           {sections.map((section) => (
             <NavPill
@@ -465,7 +492,10 @@ function AppWorkspace({ children }: { children: React.ReactNode }) {
         }}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      {/* 44 px is the smallest target a finger hits reliably. */}
+      <div className="min-h-0 flex-1 overflow-y-auto max-md:pb-24 max-md:[&_[data-slot=button]]:min-h-11">
+        {children}
+      </div>
     </div>
   );
 }

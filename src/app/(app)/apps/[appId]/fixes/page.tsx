@@ -82,7 +82,7 @@ export default function FixesPage() {
 
   if (app.isLoading || suggestions.isLoading) {
     return (
-      <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4 p-6 max-md:p-4">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-40 w-full rounded-xl" />
         <Skeleton className="h-40 w-full rounded-xl" />
@@ -96,8 +96,11 @@ export default function FixesPage() {
     (audit.data?.status === "measuring" || suggestions.data?.status === "no-audit");
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
-      <FlowSteps current="audit" />
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-6 max-md:p-4">
+      {/* Hidden on a phone, like every link to a page that does not open there. */}
+      <div className="max-md:hidden">
+        <FlowSteps current="audit" />
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
         <h1 className="font-bold text-xl tracking-tight">Text fixes</h1>
@@ -108,7 +111,12 @@ export default function FixesPage() {
           {suggestions.data?.language ? ` Language: ${suggestions.data.language}.` : ""}
         </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => router.push(`/apps/${appId}/text`)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-md:hidden"
+          onClick={() => router.push(`/apps/${appId}/text`)}
+        >
           Edit all text
         </Button>
       </div>
@@ -121,7 +129,11 @@ export default function FixesPage() {
               Write your text first; proposals appear after the first audit,
               the day the app is live.
             </p>
-            <Button size="sm" onClick={() => router.push(`/apps/${appId}/text`)}>
+            <Button
+              size="sm"
+              className="max-md:hidden"
+              onClick={() => router.push(`/apps/${appId}/text`)}
+            >
               Write the text
             </Button>
           </CardContent>
@@ -184,9 +196,10 @@ export default function FixesPage() {
                   <InlineDiff
                     segments={segments}
                     mode={mode === "line" ? "line-by-line" : "inline"}
+                    className="wrap-anywhere"
                   />
                 ) : (
-                  <span className="rounded bg-green-500/20 px-0.5 text-green-400">
+                  <span className="rounded bg-green-500/20 px-0.5 text-green-400 whitespace-pre-wrap wrap-anywhere">
                     {s.proposed}
                   </span>
                 )}
@@ -228,10 +241,11 @@ export default function FixesPage() {
                 ? `${acceptedCount} change${acceptedCount === 1 ? "" : "s"} saved to your draft.`
                 : "All proposals reviewed."}
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
                 size="sm"
+                className="max-md:hidden"
                 onClick={() => router.push(`/apps/${appId}/screenshots?open=1`)}
               >
                 Next: screenshots

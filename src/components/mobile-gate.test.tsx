@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 
 import { MobileGate } from "./mobile-gate";
@@ -47,5 +47,37 @@ describe("MobileGate", () => {
 		expect(
 			screen.getByText("Back to home").closest("a")?.getAttribute("href"),
 		).toBe("/");
+	});
+
+	describe("on a phone", () => {
+		const desktopWidth = window.innerWidth;
+
+		beforeEach(() => {
+			window.innerWidth = 390;
+		});
+		afterEach(() => {
+			window.innerWidth = desktopWidth;
+		});
+
+		test("a gated view is not mounted at all", () => {
+			render(
+				<MobileGate>
+					<p>Editor canvas</p>
+				</MobileGate>,
+			);
+			expect(screen.queryByText("Editor canvas")).toBeNull();
+			expect(screen.getByText("Not supported on mobile yet")).toBeInTheDocument();
+		});
+
+		test("an open page is shown, without the explanation", () => {
+			render(
+				<MobileGate open>
+					<p>Texts to approve</p>
+				</MobileGate>,
+			);
+			const page = screen.getByText("Texts to approve");
+			expect(page.closest(".hidden")).toBeNull();
+			expect(screen.queryByText("Not supported on mobile yet")).toBeNull();
+		});
 	});
 });

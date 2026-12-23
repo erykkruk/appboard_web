@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 
 # --- deps: install dependencies from a frozen lockfile ---
-FROM oven/bun:alpine AS deps
+FROM oven/bun:1.4.4-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 # --- builder: build the Next.js standalone output ---
-FROM oven/bun:alpine AS builder
+FROM oven/bun:1.4.4-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 # Next evaluates rewrites() at BUILD time for standalone output, so the /api

@@ -6,7 +6,9 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { toast } from "sonner";
 
+import { assertNoDraftSave } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
 import { showReplacedTexts } from "@/lib/replaced-texts";
 import { IPHONE_DUO_DISPLAY, storeDisplayType } from "@/lib/screenshot-editor";
@@ -46,18 +48,27 @@ export function usePublishingOverview(appId: string) {
 		enabled: !!appId,
 		queryFn: () => api.publishing.overview(appId),
 		queryKey: ["publishing", appId, "overview"],
+		// The version editor writes drafts without telling this query.
+		refetchOnMount: "always",
 	});
 }
 
-export function usePublish(appId: string) {
+/** `assertRead` comes from `useReadChanges`. */
+export function usePublish(appId: string, assertRead: () => Promise<void>) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (submitForReview?: boolean) =>
-			api.publishing.publish(appId, { submitForReview }),
+		mutationFn: async (submitForReview?: boolean) => {
+			await assertRead();
+			assertNoDraftSave(queryClient, appId);
+			// An "Undo" would now write a draft that this publish may not send.
+			toast.dismiss();
+			return api.publishing.publish(appId, { submitForReview });
+		},
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
 			queryClient.invalidateQueries({ queryKey: ["assets", appId] });
+			// Returned, so nothing can be thrown out of a list that is already live.
+			return queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 		},
 	});
 }
@@ -337,6 +348,10 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			});
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId],
+			});
+			// Publish may be open already when a save ends, and it lists these texts.
+			queryClient.invalidateQueries({
+				queryKey: ["publishing", appId, "overview"],
 			});
 			return result;
 		},

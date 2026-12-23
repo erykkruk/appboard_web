@@ -1,7 +1,7 @@
 import type { Platform } from "@/lib/types";
 
 /**
- * Store field limits, mirrored from the backend's CHAR_LIMITS. Kept as a
+ * Store field limits, mirrored from the backend's capabilities. Kept as a
  * per-platform field list so an editor can render exactly the fields a store
  * has, in the order the store shows them, with the right counters.
  */
@@ -58,7 +58,7 @@ const IOS_FIELDS: ListingFieldSpec[] = [
 ];
 
 const ANDROID_FIELDS: ListingFieldSpec[] = [
-  { key: "title", label: "Title", maxLength: 50, hint: "Strongest ranking field." },
+  { key: "title", label: "Title", maxLength: 30, hint: "Strongest ranking field." },
   {
     key: "shortDesc",
     label: "Short description",

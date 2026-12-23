@@ -2,26 +2,33 @@ import { toast } from "sonner";
 
 import { getListingFieldLabel } from "@/lib/field-labels";
 import { listingFieldsFor } from "@/lib/listing-limits";
-import type { ReplacedTexts } from "@/lib/types";
+import type { Platform, ReplacedTexts } from "@/lib/types";
 
 /** Somebody who is still typing has to see it and decide. */
 const NOTICE_MS = 20_000;
 
-/** Only App Store texts can be edited in two places. */
-const labelOf = (field: string) =>
-	listingFieldsFor("ios").find((f) => f.key === field)?.label ??
+const labelOf = (platform: Platform, field: string) =>
+	listingFieldsFor(platform).find((f) => f.key === field)?.label ??
 	getListingFieldLabel(field);
 
 /** Offers texts that AppBoard keeps nowhere. `title` gets the names of the fields. */
-function offerCopy(title: string, texts: ReplacedTexts, description: string) {
-	const fields = Object.entries(texts);
+function offerCopy(
+	title: string,
+	texts: ReplacedTexts,
+	description: string,
+	platform: Platform,
+) {
+	const fields = Object.entries(texts).map(([field, text]) => ({
+		label: labelOf(platform, field),
+		text,
+	}));
 	if (fields.length === 0) return;
 	const text =
 		fields.length === 1
-			? fields[0][1]
-			: fields.map(([f, value]) => `${labelOf(f)}:\n${value}`).join("\n\n");
+			? fields[0].text
+			: fields.map((f) => `${f.label}:\n${f.text}`).join("\n\n");
 	const id = toast.warning(
-		`${title}: ${fields.map(([field]) => labelOf(field)).join(", ")}`,
+		`${title}: ${fields.map((f) => f.label).join(", ")}`,
 		{
 			action: {
 				label: "Copy it",
@@ -46,7 +53,7 @@ function offerCopy(title: string, texts: ReplacedTexts, description: string) {
 
 /**
  * The last edit of a field counts in both editors, so it replaces an unsent
- * text of the other one.
+ * text of the other one. Only App Store texts can be edited in two places.
  */
 export function showReplacedTexts(
 	texts: ReplacedTexts | undefined,
@@ -56,5 +63,19 @@ export function showReplacedTexts(
 		`Another unsent text was replaced${language ? ` (${language})` : ""}`,
 		texts ?? {},
 		`It was waiting in ${editor}. AppBoard does not keep it, so copy it if you still need it.`,
+		"ios",
+	);
+}
+
+/** For texts that were thrown out and that an undo did not put back. */
+export function showNotBroughtBack(
+	texts: ReplacedTexts,
+	{ language, platform }: { language: string; platform: Platform },
+) {
+	offerCopy(
+		`Not brought back (${language})`,
+		texts,
+		"There is a newer text in its place, and that one stays. Copy your text if you still need it.",
+		platform,
 	);
 }

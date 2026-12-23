@@ -82,11 +82,13 @@ export default function TextPage() {
     languages[0] ??
     null;
 
-  const [picked, setPicked] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  // Publish links here with the language whose text a person wants to edit.
+  const linked = searchParams.get("language");
+  const [language, setLanguage] = useState<string | null>(null);
   // The audit deep-links here with the locale the market is missing.
-  const wanted = useSearchParams().get("add") ?? "";
+  const wanted = searchParams.get("add") ?? "";
   const [newLanguage, setNewLanguage] = useState(wanted);
-  const language = picked ?? defaultLanguage;
 
   // A brand-new app has no listing row at all. Asking a person for a language
   // code before they can type a title is a wall; en-US is the store default
@@ -99,13 +101,22 @@ export default function TextPage() {
     update.mutate({ data: {}, language: "en-US" });
   }, [listings.data, listings.isLoading, update]);
 
-  if (app.isLoading || listings.isLoading) {
+  // The editor copies the texts once, when it opens, so it waits for the drafts
+  // of this moment: Publish and an assistant write to them as well.
+  if (app.isLoading || !listings.isFetchedAfterMount) {
     return (
       <div className="mx-auto w-full max-w-4xl space-y-4 p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-96 w-full rounded-xl" />
       </div>
     );
+  }
+
+  // Fixed from here on, whatever happens to the list: an assistant can add a
+  // language that comes first, and a new language leaves the list while its only
+  // text is empty.
+  if (!language && defaultLanguage) {
+    setLanguage(linked && byLanguage.has(linked) ? linked : defaultLanguage);
   }
 
   const addLanguage = async () => {
@@ -115,14 +126,16 @@ export default function TextPage() {
       return;
     }
     if (byLanguage.has(code)) {
-      setPicked(code);
+      setLanguage(code);
       return;
     }
     try {
       // An empty draft PUT is how a language is born; the backend seeds it
       // from the store copy when one exists.
       await update.mutateAsync({ data: {}, language: code });
-      setPicked(code);
+      // The draft can have texts already: an assistant may have been faster.
+      await listings.refetch();
+      setLanguage(code);
       setNewLanguage("");
       toast.success(`${code} added as a draft`);
     } catch (err) {
@@ -158,7 +171,7 @@ export default function TextPage() {
             <button
               key={l}
               type="button"
-              onClick={() => setPicked(l)}
+              onClick={() => setLanguage(l)}
               className={cn(
                 "rounded-md border px-2.5 py-1 text-sm",
                 l === language
@@ -230,22 +243,49 @@ function LanguageEditor({
   const update = useUpdateListing(appId);
   const [form, setForm] = useState<Form>(() => toForm(draft ?? remote));
   const storeForm = toForm(remote);
+  const savedRef = useRef(form);
 
-  const { status } = useAutoSave<Form>({
-    data: form,
-    onSave: async (data) => {
-      // Only the fields this platform has, so an iOS PUT never carries a
-      // Google Play promo video and vice versa.
-      const patch: Partial<Record<FieldKey, string>> = {};
-      for (const f of fields) {
-        // An empty field the store never had is not a change - sending it
-        // would make Publish list a blank "Keywords:" row as work to do.
-        if (data[f.key] === "" && storeForm[f.key] === "") continue;
-        patch[f.key] = data[f.key];
-      }
-      await update.mutateAsync({ data: patch, language });
-    },
+  // A save sends the texts of the moment it starts, not of the one it was
+  // asked for.
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
+
+  const send = async () => {
+    const data = latest.current;
+    // Only the fields this platform has, so an iOS PUT never carries a
+    // Google Play promo video and vice versa.
+    const patch: Partial<Form> = {};
+    for (const f of fields) {
+      // Only what was typed here. The draft of another field can be newer
+      // than this form, and would get its old text back.
+      if (data[f.key] === savedRef.current[f.key]) continue;
+      patch[f.key] = data[f.key];
+    }
+    if (Object.keys(patch).length === 0) return;
+    await update.mutateAsync({ data: patch, language });
+    savedRef.current = data;
+  };
+
+  // One after another: each save has to know what the one before it reached.
+  const running = useRef<Promise<void>>(Promise.resolve());
+  const save = () => {
+    running.current = running.current.catch(() => {}).then(send);
+    return running.current;
+  };
+
+  const { status } = useAutoSave<Form>({ data: form, onSave: save });
+
+  // Publish is one click away, and the last words can still wait for the
+  // auto-save when the editor closes.
+  const leave = useRef(() => {});
+  useEffect(() => {
+    leave.current = () => {
+      save().catch(() => toast.error("Save failed"));
+    };
   });
+  useEffect(() => () => leave.current(), []);
 
   const set = (key: FieldKey, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));

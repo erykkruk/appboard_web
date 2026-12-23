@@ -12,9 +12,15 @@ import { capture } from "@/lib/analytics";
 import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
 import { authClient } from "@/lib/auth-client";
 import { WEBSITE_URL } from "@/lib/external-links";
+import { safeNextPath, socialCallbackUrl } from "@/lib/login-redirect";
 import { LoginLogo3d } from "@/components/login-logo-3d";
 
 type Step = "email" | "otp" | "password";
+
+/** The page the person came for. Read when signing in: the page itself is static. */
+function wantedPath(): string {
+  return safeNextPath(new URLSearchParams(window.location.search).get("next"));
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,7 +44,7 @@ export default function LoginPage() {
         return;
       }
       capture(ANALYTICS_EVENTS.LOGIN_COMPLETED, { method: "password" });
-      router.push("/dashboard");
+      router.push(wantedPath());
     } catch {
       setError("Sign-in failed");
     } finally {
@@ -94,7 +100,7 @@ export default function LoginPage() {
         return;
       }
       capture(ANALYTICS_EVENTS.LOGIN_COMPLETED, { method: "otp" });
-      router.push("/dashboard");
+      router.push(wantedPath());
     } catch {
       setError("Verification failed");
     } finally {
@@ -107,7 +113,10 @@ export default function LoginPage() {
     setLoading(true);
     try {
       capture(ANALYTICS_EVENTS.LOGIN_SOCIAL_STARTED, { provider });
-      await authClient.signIn.social({ provider, callbackURL: "/dashboard" });
+      await authClient.signIn.social({
+        provider,
+        callbackURL: socialCallbackUrl(wantedPath()),
+      });
     } catch {
       setError("Failed to start sign-in");
       setLoading(false);
