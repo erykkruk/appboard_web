@@ -514,6 +514,11 @@ export interface PublishingDiff extends ListingDiffField {
 	source: "listing" | "version";
 }
 
+export interface UndoListing {
+	/** The fields that were older texts (`isLeftover`) and are again. */
+	leftoverFields: string[];
+}
+
 export interface PendingListingChange {
 	/** Missing while the backend is older than this panel. */
 	diffs?: PublishingDiff[];

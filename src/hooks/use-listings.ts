@@ -10,7 +10,7 @@ import { toast } from "sonner";
 
 import { assertNoDraftSave, draftSaveKey } from "@/hooks/use-read-changes";
 import { api } from "@/lib/api";
-import type { ListingDiffField } from "@/lib/types";
+import type { ListingDiffField, UndoListing } from "@/lib/types";
 
 /** Draft listing patch, kept in sync with the API client signature. */
 type UpdateListingData = Parameters<typeof api.listings.update>[2];
@@ -90,9 +90,16 @@ function refreshDrafts(queryClient: QueryClient, appId: string) {
 interface LanguageTexts {
 	data: Record<string, string>;
 	language: string;
+	undo?: UndoListing;
 }
 
-type LanguageChange = ListingDiffField & { language: string };
+/** A drafted text that can be thrown out. */
+export type TextToKeep = ListingDiffField & {
+	/** Push to App Store leaves this one to the Publish page. */
+	isLeftover?: boolean;
+};
+
+type LanguageChange = TextToKeep & { language: string };
 
 /** How long a text that was thrown out can be brought back. */
 const UNDO_MS = 15_000;
@@ -111,7 +118,7 @@ export function useKeepStoreText(appId: string) {
 			const saved: LanguageTexts[] = [];
 			for (const texts of languages) {
 				try {
-					await api.listings.update(appId, texts.language, texts.data);
+					await api.listings.update(appId, texts.language, texts.data, texts.undo);
 				} catch (err) {
 					toast.error(
 						err instanceof Error && err.message
@@ -136,14 +143,24 @@ export function useKeepStoreText(appId: string) {
 	) => {
 		const languages = [...new Set(changes.map(({ language }) => language))];
 		const saved = await mutateAsync(
-			languages.map((language) => ({
-				data: Object.fromEntries(
-					changes
-						.filter((change) => change.language === language)
-						.map((change) => [change.field, change[text] ?? ""]),
-				),
-				language,
-			})),
+			languages.map((language) => {
+				const own = changes.filter((change) => change.language === language);
+				return {
+					data: Object.fromEntries(
+						own.map((change) => [change.field, change[text] ?? ""]),
+					),
+					language,
+					// Not an edit: an older text stays older, and another text that
+					// waits in the version editor stays there.
+					...(text === "newValue" && {
+						undo: {
+							leftoverFields: own
+								.filter((change) => change.isLeftover)
+								.map((change) => change.field),
+						},
+					}),
+				};
+			}),
 		);
 		return changes.filter((change) =>
 			saved.some(({ language }) => language === change.language),
@@ -179,14 +196,14 @@ export function useKeepStoreText(appId: string) {
 		isWriting: (language: string, field: string) =>
 			isPending &&
 			variables.some((v) => v.language === language && field in v.data),
-		keep: (language: string, change: ListingDiffField, label: string) =>
+		keep: (language: string, change: TextToKeep, label: string) =>
 			throwOut([{ ...change, language }], () => `Change removed: ${label}`),
 		keepAll: (changes: LanguageChange[]) =>
 			throwOut(
 				changes,
 				(gone) => `${gone.length} change${gone.length === 1 ? "" : "s"} removed`,
 			),
-		removeLanguage: (language: string, changes: ListingDiffField[]) =>
+		removeLanguage: (language: string, changes: TextToKeep[]) =>
 			throwOut(
 				changes.map((change) => ({ ...change, language })),
 				() => `Language removed: ${language}`,

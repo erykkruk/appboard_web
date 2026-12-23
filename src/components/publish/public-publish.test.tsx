@@ -53,9 +53,11 @@ beforeEach(() => {
 		}
 		if (method === "PUT") {
 			await putAnswer;
-			if (path.endsWith("/pl")) newLanguage = { ...newLanguage, ...body };
-			else drafts = { ...drafts, ...body };
-			return json({ listing: body });
+			const texts = { ...body };
+			delete texts.undo;
+			if (path.endsWith("/pl")) newLanguage = { ...newLanguage, ...texts };
+			else drafts = { ...drafts, ...texts };
+			return json({ listing: texts });
 		}
 		if (method === "POST" && path.endsWith("/mark-published")) {
 			drafts = { ...STORE };

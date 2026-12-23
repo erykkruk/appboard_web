@@ -13,7 +13,11 @@ const change = (language: string, field: string) => ({
 	newValue: `${language} ${field} draft`,
 	oldValue: field === "keywords" ? null : `${language} ${field} store`,
 });
-const CHANGES = [change("de-DE", "title"), change("de-DE", "keywords"), change("pl", "title")];
+const CHANGES = [
+	{ ...change("de-DE", "title"), isLeftover: true },
+	change("de-DE", "keywords"),
+	change("pl", "title"),
+];
 
 let update: ReturnType<typeof spyOn<typeof api.listings, "update">>;
 
@@ -42,16 +46,21 @@ describe("useKeepStoreText", () => {
 		const result = renderKeep();
 		await act(() => result.current.keepAll(CHANGES));
 		expect(update.mock.calls).toEqual([
-			["app-1", "de-DE", { keywords: "", title: "de-DE title store" }],
-			["app-1", "pl", { title: "pl title store" }],
+			["app-1", "de-DE", { keywords: "", title: "de-DE title store" }, undefined],
+			["app-1", "pl", { title: "pl title store" }, undefined],
 		]);
 		expect(await screen.findByText("3 changes removed")).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 		await waitFor(() => expect(update).toHaveBeenCalledTimes(4));
 		expect(update.mock.calls.slice(2)).toEqual([
-			["app-1", "de-DE", { keywords: "de-DE keywords draft", title: "de-DE title draft" }],
-			["app-1", "pl", { title: "pl title draft" }],
+			[
+				"app-1",
+				"de-DE",
+				{ keywords: "de-DE keywords draft", title: "de-DE title draft" },
+				{ leftoverFields: ["title"] },
+			],
+			["app-1", "pl", { title: "pl title draft" }, { leftoverFields: [] }],
 		]);
 	});
 

@@ -128,6 +128,7 @@ import type {
 	TrackingSummary,
 	TranslateLocalizationRequest,
 	TranslateRequest,
+	UndoListing,
 	UpdateCategoriesInput,
 	UpdateCopyrightResult,
 	UpdateLocalizationResult,
@@ -812,11 +813,13 @@ export const api = {
 				doNotTranslateFields?: string[];
 				translationInstructions?: string;
 			},
+			/** Set when texts that were just thrown out come back. */
+			undo?: UndoListing,
 		) =>
 			fetchApi<{ listing: Listing }>(
 				`/api/apps/${appId}/listings/${language}`,
 				{
-					body: JSON.stringify(data),
+					body: JSON.stringify({ ...data, undo }),
 					method: "PUT",
 					// The text editor sends its saves one after another, so one that
 					// never gets an answer must not hold back the rest.

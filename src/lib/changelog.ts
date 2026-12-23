@@ -45,6 +45,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "App Store apps: before you see the text in the store, AppBoard reads it again from App Store Connect (at most every 10 minutes). Texts changed there no longer hide behind an old copy, and Sync All is not needed for them. Google Play texts are still read when you press Sync All",
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
       "If you edited the same field in Text & keywords and in the version editor, the store gets the later edit",
+      "A text you or an assistant save while a publish is running is not sent with it. It waits for the next publish",
       "A failed app audit shows the reason instead of [object Object]",
       "Rankings by version: new measurements of apps that are not in every App Store country get their version. Older ones stay under Unknown version. The tracker matches keywords with the listing in the language of the market",
     ],

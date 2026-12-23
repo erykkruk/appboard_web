@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { InlineDiff } from "@/components/diff";
+import { LoadFailed } from "@/components/publish/load-failed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,6 +97,9 @@ export function PushPreviewDialog({
     .filter((c) => c.isLeftover)
     .map((c) => c.language);
   const hasListingChanges = changes.length > 0;
+  // A backend older than this panel sends the field names only. It does not
+  // know `skipLeftovers` either: it would send the older texts as well.
+  const isServerOlder = changes.some((change) => !change.diffs);
   const hasAssetChanges = (data?.assets.count ?? 0) > 0;
   const hasCategories = data?.categories != null;
   const hasAgeRating = data?.ageRating?.configured === true;
@@ -138,6 +142,11 @@ export function PushPreviewDialog({
           // App Store drafts live in two places, the listing texts and the
           // version editor: the full publish sends both.
           if (isIos) {
+            if (isServerOlder) {
+              throw new Error(
+                "The server is being updated. Try again in a few minutes.",
+              );
+            }
             const { report = [], versionLocalizations } =
               await api.publishing.publish(appId, { skipLeftovers: true });
             const failed = report
@@ -175,7 +184,7 @@ export function PushPreviewDialog({
       }));
     }
     return true;
-  }, [appId, assertRead, isIos]);
+  }, [appId, assertRead, isIos, isServerOlder]);
 
   const pushAll = useCallback(async () => {
     setIsPushingAll(true);
@@ -232,6 +241,8 @@ export function PushPreviewDialog({
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-full" />
           </div>
+        ) : !data ? (
+          <LoadFailed onRetry={preview.refetch} />
         ) : !hasPendingChanges ? (
           <div className="flex flex-col items-center gap-2 py-6 text-muted-foreground">
             <CheckCircle2 className="h-8 w-8" />
@@ -281,8 +292,7 @@ export function PushPreviewDialog({
                       </li>
                     ))}
                   </ul>
-                  {/* A backend older than this panel sends the field names only. */}
-                  {changes.every((change) => change.diffs) && (
+                  {!isServerOlder && (
                     <button
                       type="button"
                       onClick={() => setShowDiffDetails((prev) => !prev)}

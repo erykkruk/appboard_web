@@ -15,16 +15,19 @@ import type { PublishReportItem, PushPreview } from "@/lib/types";
 
 import { PushPreviewDialog } from "./push-preview-dialog";
 
+const change = (language: string, field: string) => ({
+  diffs: [{ field, newValue: `new ${field}`, oldValue: null, source: "listing" as const }],
+  fields: [field],
+  language,
+});
+
 const PREVIEW: PushPreview = {
   ageRating: { configured: false },
   assets: { added: 0, count: 0, removed: 0 },
   categories: null,
   isIos: true,
   listings: {
-    changes: [
-      { fields: ["title"], language: "en-US" },
-      { fields: ["title"], language: "pl" },
-    ],
+    changes: [change("en-US", "title"), change("pl", "title")],
     count: 2,
   },
   privacy: { configured: false },
@@ -287,6 +290,46 @@ describe("PushPreviewDialog", () => {
     expect(await screen.findByText(/older texts are still waiting for en-US/i)).toBeInTheDocument();
     expect(screen.queryByText("en-US")).toBeNull();
     expect(screen.getByText("pl")).toBeInTheDocument();
+  });
+
+  test("shows a new text without the older one of the same language", async () => {
+    const changes = [
+      change("en-US", "title"),
+      { ...change("en-US", "fullDesc"), isLeftover: true },
+    ];
+    stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });
+    open(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /show details/i }));
+
+    expect(await screen.findByText("new title")).toBeInTheDocument();
+    expect(screen.queryByText("new fullDesc")).toBeNull();
+  });
+
+  test("sends nothing through a server that would send the older texts too", async () => {
+    const changes = PREVIEW.listings.changes.map(({ fields, language }) => ({ fields, language }));
+    const { publish } = stubApi([], {
+      preview: { ...PREVIEW, listings: { changes, count: 2 } },
+    });
+
+    await openAndPush(true);
+
+    expect(await refusals()).toMatch(/server is being updated/i);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  test("does not call the store up to date when the changes did not load", async () => {
+    stubApi([]);
+    const load = spyOn(api.publishing, "pushPreview").mockRejectedValue(new Error("HTTP 500"));
+    spies.push(load);
+    open(true);
+
+    const retry = await screen.findByRole("button", { name: /try again/i });
+    expect(screen.queryByText(/up to date/i)).toBeNull();
+    load.mockResolvedValue(PREVIEW);
+    fireEvent.click(retry);
+
+    expect(await screen.findByText("pl")).toBeInTheDocument();
   });
 
   test("does not call the store up to date while older texts wait", async () => {

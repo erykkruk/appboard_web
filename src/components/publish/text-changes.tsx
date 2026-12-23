@@ -15,23 +15,18 @@ import { InlineDiff } from "@/components/diff/inline-diff";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { useKeepStoreText } from "@/hooks/use-listings";
+import type { TextToKeep, useKeepStoreText } from "@/hooks/use-listings";
 import { computeDiff } from "@/lib/diff";
 import { COPYRIGHT_REF, getChangePlace, getListingFieldLabel } from "@/lib/field-labels";
 import { listingFieldsFor } from "@/lib/listing-limits";
 import type {
-  ListingDiffField,
   Platform,
   PublishingDiff,
   PublishingOverview,
 } from "@/lib/types";
 
 /** Without a source it is a listing draft, the only kind a link import has. */
-type TextChange = ListingDiffField &
-  Partial<Pick<PublishingDiff, "source">> & {
-    /** Saved while Push to App Store still left the listing texts out. */
-    isLeftover?: boolean;
-  };
+type TextChange = TextToKeep & Partial<Pick<PublishingDiff, "source">>;
 
 interface LanguageChanges {
   fields: TextChange[];
@@ -129,11 +124,9 @@ export function TextChanges({
         <div className="space-y-2 rounded-lg border border-amber-500/40 p-4 text-sm">
           <p>
             {older.length === 1
-              ? "One text is marked as older: it was"
-              : `${older.length} texts are marked as older: they were`}{" "}
-            saved before this update, when Push to App Store did not send{" "}
-            {older.length === 1 ? "it" : "them"}. The store may have newer
-            texts by now, so compare before you publish.
+              ? "One text is marked as older: Push to App Store never sent it, or its language was removed in App Store Connect."
+              : `${older.length} texts are marked as older: Push to App Store never sent them, or their language was removed in App Store Connect.`}{" "}
+            The store may have newer texts by now, so compare before you publish.
           </p>
           <Button
             variant="outline"
