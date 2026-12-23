@@ -646,10 +646,19 @@ export interface AppReviewDetail {
 	attachments: ReviewAttachment[];
 }
 
+/** Part of the answer when a language is added with the screenshots of another. */
+export interface ScreenshotsCopyOutcome {
+	screenshotsCopied?: number;
+	screenshotsCopyError?: boolean;
+	screenshotsCopyReason?: string;
+}
+
 export interface VersionScreenshots {
 	screenshots: VersionScreenshot[];
 	/** Display types the store did not answer for: unknown, not empty. */
 	unavailableDisplayTypes?: string[];
+	/** Why, by display type. */
+	unavailableReasons?: Record<string, string>;
 }
 
 export interface VersionScreenshot {
@@ -1275,6 +1284,8 @@ export interface SplitPreviewResult {
 	targetWidth: number;
 	targetHeight: number;
 	suggestedParts: number;
+	/** The accepted size whose shape fits the picture. */
+	suggestedSize?: { height: number; width: number };
 	previewUrl: string;
 }
 

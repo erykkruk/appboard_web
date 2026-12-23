@@ -101,7 +101,8 @@ export function ScreenshotSplitDialog({
 								s.width === PREFERRED_SIZE.w &&
 								s.height === PREFERRED_SIZE.h,
 						);
-						const s = preferred ?? data.availableSizes[0];
+						const s =
+							preferred ?? data.suggestedSize ?? data.availableSizes[0];
 						setSelectedSize(`${s.width}x${s.height}`);
 					}
 				},
@@ -355,6 +356,12 @@ export function ScreenshotSplitDialog({
 								</div>
 							)}
 
+						{splitPreview.error && (
+							<p role="alert" className="text-sm text-destructive">
+								{splitPreview.error.message}
+							</p>
+						)}
+
 						{preview && (
 							<span className="text-xs text-muted-foreground">
 								Each part: {preview.partWidth} x{" "}
@@ -377,6 +384,7 @@ export function ScreenshotSplitDialog({
 						disabled={
 							!file ||
 							!croppedAreaPixels ||
+							!targetSize ||
 							splitUpload.isPending ||
 							splitPreview.isPending
 						}

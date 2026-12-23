@@ -98,6 +98,7 @@ import type {
 	SceneData,
 	ScreenshotDimensionErrorData,
 	ScreenshotScene,
+	ScreenshotsCopyOutcome,
 	ScreenshotValidationResult,
 	SettingRow,
 	Settings,
@@ -819,7 +820,7 @@ export const api = {
 			locale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string }>(
+			fetchApi<{ added: boolean; language: string } & ScreenshotsCopyOutcome>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations`,
 				{
 					body: JSON.stringify({
@@ -836,7 +837,13 @@ export const api = {
 			sourceLocale: string,
 			copyScreenshotsFrom?: string,
 		) =>
-			fetchApi<{ added: boolean; language: string; translated: boolean }>(
+			fetchApi<
+				{
+					added: boolean;
+					language: string;
+					translated: boolean;
+				} & ScreenshotsCopyOutcome
+			>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/localizations/translate`,
 				{
 					body: JSON.stringify({

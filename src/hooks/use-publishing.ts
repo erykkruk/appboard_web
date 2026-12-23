@@ -105,13 +105,22 @@ export function useVersionScreenshots(appId: string, versionId: string) {
 	});
 }
 
-/** Display types missing from the list above because the store did not answer. */
+/**
+ * Display types missing from the list above because the store did not answer,
+ * each with the reason ("" when the backend does not give one).
+ */
 export function useUnavailableDisplayTypes(appId: string, versionId: string) {
 	return useQuery({
 		enabled: !!appId && !!versionId,
 		queryFn: () => api.publishing.versionScreenshots(appId, versionId),
 		queryKey: ["publishing", appId, "versions", versionId, "screenshots"],
-		select: (result) => result.unavailableDisplayTypes ?? [],
+		select: (result) =>
+			new Map(
+				(result.unavailableDisplayTypes ?? []).map((displayType) => [
+					displayType,
+					result.unavailableReasons?.[displayType] ?? "",
+				]),
+			),
 	});
 }
 

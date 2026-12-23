@@ -65,13 +65,16 @@ describe("version screenshots", () => {
 		const requests = respondWith({
 			screenshots: [SCREENSHOT],
 			unavailableDisplayTypes: ["APP_IPHONE_DUO"],
+			unavailableReasons: { APP_IPHONE_DUO: "not offered" },
 		});
 		const { result } = renderBoth();
 		await waitFor(() =>
 			expect(result.current.screenshots.isSuccess).toBe(true),
 		);
 		expect(result.current.screenshots.data).toEqual([SCREENSHOT]);
-		expect(result.current.unavailable.data).toEqual(["APP_IPHONE_DUO"]);
+		expect(result.current.unavailable.data).toEqual(
+			new Map([["APP_IPHONE_DUO", "not offered"]]),
+		);
 		expect(requests).toHaveLength(1);
 	});
 
@@ -81,7 +84,7 @@ describe("version screenshots", () => {
 		await waitFor(() =>
 			expect(result.current.unavailable.isSuccess).toBe(true),
 		);
-		expect(result.current.unavailable.data).toEqual([]);
+		expect(result.current.unavailable.data).toEqual(new Map());
 	});
 });
 
