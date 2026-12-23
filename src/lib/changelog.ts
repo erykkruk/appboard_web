@@ -12,9 +12,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-24",
     changes: [
       "New page Settings > AI agents: connect an assistant such as Claude, Codex, Grok Build or VS Code to AppBoard. Create a key, copy the text for your assistant and ask it to improve your store texts",
-      "You choose what a key may do. With 'Drafts only' (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With 'Full access' it can do everything you can do here. You can revoke a key at any time",
-      "Publish shows the text in the store and your new text for every pending change, also for apps with a store connection. 'Keep the store text' throws one change out, 'Remove this language' a language the store does not have, and 'Undo' in the message brings the texts back. A text that is too long for the store is marked",
-      "If the texts change while you read them on Publish, for example because an assistant saves another draft, AppBoard shows the new ones and asks you to read them before anything goes to the store",
+      "You choose what a key may do. With 'Drafts only' (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With 'Full access' it can do everything you can do here except managing keys. You can revoke a key at any time",
+      "Publish shows the text in the store and your new text for every pending text change, also for apps with a store connection. 'Keep the store text' throws one change out, 'Remove this language' a language the store does not have, and 'Undo' in the message brings the texts back. A text that is too long for the store is marked",
+      "If the texts change while you read them on Publish, for example because an assistant saves another draft, AppBoard shows the new ones and asks you to read them before anything goes to the store. Push to App Store in the app header asks too, and its details list the texts of the version editor as well",
       "Text & keywords saves only the fields you changed. A draft that an assistant saved in the meantime stays",
       "Google Play titles are checked against 30 characters, the limit of Google Play",
       "Publish and Fixes open on a phone, so you can read and approve changes there",
@@ -46,7 +46,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
       "If you edited the same field in Text & keywords and in the version editor, the store gets the later edit",
       "A failed app audit shows the reason instead of [object Object]",
-      "Rankings by version: apps that are not in every App Store country no longer show their measurements under 'unknown'. The tracker matches keywords with the listing in the language of the market",
+      "Rankings by version: new measurements of apps that are not in every App Store country get their version. Older ones stay under Unknown version. The tracker matches keywords with the listing in the language of the market",
     ],
   },
   {

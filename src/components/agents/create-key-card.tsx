@@ -29,7 +29,7 @@ const ACCESS_OPTIONS: { hint: string; label: string; value: ApiKeyAccess }[] = [
 		value: "drafts",
 	},
 	{
-		hint: "Everything you can do here. The assistant can publish to the store and answer reviews without asking you.",
+		hint: "Everything you can do here except managing keys. The assistant can publish to the store and answer reviews without asking you.",
 		label: "Full access",
 		value: "full",
 	},
