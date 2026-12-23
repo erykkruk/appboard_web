@@ -599,8 +599,12 @@ export default function VersionDetailPage() {
 				await rollbackMutation.mutateAsync(entryId);
 				toast.success("Rollback applied");
 				return true;
-			} catch {
-				toast.error("Failed to rollback change");
+			} catch (err) {
+				toast.error(
+					err instanceof Error && err.message
+						? err.message
+						: "Failed to rollback change",
+				);
 				return false;
 			}
 		},
@@ -1310,7 +1314,11 @@ export default function VersionDetailPage() {
 			}
 			if (Object.keys(data).length === 0) return;
 
-			await updateLoc.mutateAsync({ data, localizationId });
+			await updateLoc.mutateAsync({
+				data,
+				language: loc.language,
+				localizationId,
+			});
 
 			setAllFormData((prev) => ({
 				...prev,
@@ -1351,6 +1359,7 @@ export default function VersionDetailPage() {
 
 			await updateLoc.mutateAsync({
 				data: fieldsToSave,
+				language: loc.language,
 				localizationId: loc.localizationId,
 			});
 			saved++;
@@ -1487,6 +1496,7 @@ export default function VersionDetailPage() {
 
 					await updateLoc.mutateAsync({
 						data,
+						language: loc.language,
 						localizationId: loc.localizationId,
 					});
 					updated++;

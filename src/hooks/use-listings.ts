@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import { showReplacedTexts } from "@/lib/replaced-texts";
 
 /** Draft listing patch, kept in sync with the API client signature. */
 type UpdateListingData = Parameters<typeof api.listings.update>[2];
@@ -58,7 +59,11 @@ export function useUpdateListing(appId: string) {
 			language: string;
 			data: UpdateListingData;
 		}) => api.listings.update(appId, language, data),
-		onSuccess: () => {
+		onSuccess: ({ replacedVersionDraft }, { language }) => {
+			showReplacedTexts(replacedVersionDraft, {
+				editor: "the version editor",
+				language,
+			});
 			// Prefix match: the language list, every per-language read and the
 			// Publish diff all change when one draft is written. A brand-new
 			// app depends on the list refetch to show its first language at all.
