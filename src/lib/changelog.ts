@@ -12,7 +12,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-22",
     changes: [
       "Publishing to the App Store now tells you when Apple refused a change, for which language and why. The refused text stays in your draft, so you can correct it and publish again. Before, it could show as published although it never reached App Store Connect",
-      "Push to App Store in the app header sends every pending text, including the ones edited outside the version editor",
+      "Push to App Store in the app header also sends the texts edited outside the version editor. Texts you saved there before this update stay on the Publish page, because the store may have newer ones by now: compare them there first",
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
       "A failed app audit shows the reason instead of [object Object]",
     ],

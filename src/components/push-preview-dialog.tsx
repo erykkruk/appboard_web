@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -85,7 +86,14 @@ export function PushPreviewDialog({
   const [showDiffDetails, setShowDiffDetails] = useState(false);
   const diffsQuery = useListingDiffs(appId, open && showDiffDetails);
 
-  const hasListingChanges = (data?.listings.count ?? 0) > 0;
+  // The push leaves older listing drafts to the Publish page, which shows both
+  // texts of each.
+  const changes = data?.listings.changes.filter((c) => !c.isLeftover) ?? [];
+  const leftovers = (data?.listings.changes ?? [])
+    .filter((c) => c.isLeftover)
+    .map((c) => c.language);
+  const hasListingChanges = changes.length > 0;
+  const diffs = diffsQuery.data?.filter((d) => !leftovers.includes(d.language));
   const hasAssetChanges = (data?.assets.count ?? 0) > 0;
   const hasCategories = data?.categories != null;
   const hasAgeRating = data?.ageRating?.configured === true;
@@ -113,24 +121,20 @@ export function PushPreviewDialog({
       switch (section) {
         case "listings":
           // App Store drafts live in two places, the listing texts and the
-          // version editor. A version draft carries a copy of every field, so
-          // those go first and the listing texts are sent after them.
+          // version editor: the full publish sends both.
           if (isIos) {
-            const { errors: refused = [] } =
-              await api.publishing.publishAllLocalizations(appId);
-            const { report = [] } = await api.publishing
-              .publish(appId)
-              .catch((err: Error) => {
-                throw new Error([...refused, err.message].join("\n"));
-              });
+            const { report = [], versionLocalizations } =
+              await api.publishing.publish(appId, { skipLeftovers: true });
             const failed = report
               .filter((item) => item.status === "failed")
               .map(({ error = "not published", ref }) =>
                 // A version editor refusal already starts with its language.
                 error.startsWith(`${ref}: `) ? error : `${ref}: ${error}`,
               );
-            // A refused version draft is sent, and refused, by both calls.
-            const reasons = new Set([...refused, ...failed]);
+            const reasons = new Set([
+              ...failed,
+              ...(versionLocalizations?.errors ?? []),
+            ]);
             if (reasons.size > 0) throw new Error([...reasons].join("\n"));
           } else {
             await api.listings.publish(appId);
@@ -215,16 +219,33 @@ export function PushPreviewDialog({
         ) : !hasPendingChanges ? (
           <div className="flex flex-col items-center gap-2 py-6 text-muted-foreground">
             <CheckCircle2 className="h-8 w-8" />
-            <p className="text-sm font-medium">No pending changes</p>
-            <p className="text-xs">Everything is up to date with the store.</p>
+            <p className="text-sm font-medium">
+              {leftovers.length > 0 ? "No new changes" : "No pending changes"}
+            </p>
+            {leftovers.length > 0 ? (
+              <Leftovers
+                appId={appId}
+                languages={leftovers}
+                onLeave={resetAndClose}
+              />
+            ) : (
+              <p className="text-xs">Everything is up to date with the store.</p>
+            )}
           </div>
         ) : (
           <div className="min-w-0 space-y-3 py-1">
+            {leftovers.length > 0 && (
+              <Leftovers
+                appId={appId}
+                languages={leftovers}
+                onLeave={resetAndClose}
+              />
+            )}
             {/* Listings */}
             <Section
               icon={<Globe className="h-4 w-4" />}
               title="Listings"
-              badge={hasListingChanges ? data!.listings.count : undefined}
+              badge={hasListingChanges ? changes.length : undefined}
               skipped={!sectionHasData.listings}
               status={statuses.listings}
               errorMessage={errors.listings}
@@ -234,8 +255,8 @@ export function PushPreviewDialog({
               {hasListingChanges && (
                 <div className="space-y-2">
                   <ul className="space-y-1">
-                    {data!.listings.changes.map((change) => (
-                      <li key={change.language} className="text-xs text-muted-foreground">
+                    {changes.map((change, index) => (
+                      <li key={`${change.language}-${index}`} className="text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">
                           {change.language}
                         </span>
@@ -265,12 +286,12 @@ export function PushPreviewDialog({
                           <Skeleton className="h-16 w-full" />
                         </div>
                       )}
-                      {diffsQuery.data && diffsQuery.data.length === 0 && (
+                      {diffs && diffs.length === 0 && (
                         <p className="text-xs text-muted-foreground">
                           No field diffs available.
                         </p>
                       )}
-                      {diffsQuery.data?.map((langDiff) => (
+                      {diffs?.map((langDiff) => (
                         <Collapsible
                           key={langDiff.language}
                           className="rounded-md border border-border bg-card"
@@ -443,6 +464,31 @@ export function PushPreviewDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Leftovers({
+  appId,
+  languages,
+  onLeave,
+}: {
+  appId: string;
+  languages: string[];
+  onLeave: () => void;
+}) {
+  return (
+    <p className="text-xs text-amber-500">
+      Older texts are still waiting for {languages.join(", ")}. They are not sent
+      from here, because the store may have newer ones by now.{" "}
+      <Link
+        href={`/apps/${appId}/publish`}
+        className="underline"
+        onClick={onLeave}
+      >
+        Compare them on the Publish page
+      </Link>
+      .
+    </p>
   );
 }
 

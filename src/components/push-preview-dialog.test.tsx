@@ -38,29 +38,28 @@ const PREVIEW: PushPreview = {
 
 const spies: { mockRestore: () => void }[] = [];
 
-function stubApi(report: PublishReportItem[], errors: string[] = []) {
-  const publishAllLocalizations = spyOn(
-    api.publishing,
-    "publishAllLocalizations",
-  ).mockResolvedValue({ errors, published: 0 });
+function stubApi(
+  report: PublishReportItem[],
+  { errors = [], preview = PREVIEW }: { errors?: string[]; preview?: PushPreview } = {},
+) {
   const publish = spyOn(api.publishing, "publish").mockResolvedValue({
     assets: { published: 0 },
     listings: { published: 0 },
     report,
+    versionLocalizations: { errors, published: 0 },
   });
   const publishListings = spyOn(api.listings, "publish").mockResolvedValue({
     published: 2,
   });
   spies.push(
     publish,
-    publishAllLocalizations,
     publishListings,
-    spyOn(api.publishing, "pushPreview").mockResolvedValue(PREVIEW),
+    spyOn(api.publishing, "pushPreview").mockResolvedValue(preview),
   );
-  return { publish, publishAllLocalizations, publishListings };
+  return { publish, publishListings };
 }
 
-async function openAndPush(isIos: boolean, onComplete = () => {}) {
+function open(isIos: boolean, onComplete = () => {}, onOpenChange = () => {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -70,11 +69,15 @@ async function openAndPush(isIos: boolean, onComplete = () => {}) {
         appId="app-1"
         isIos={isIos}
         onComplete={onComplete}
-        onOpenChange={() => {}}
+        onOpenChange={onOpenChange}
         open
       />
     </QueryClientProvider>,
   );
+}
+
+async function openAndPush(isIos: boolean, onComplete = () => {}) {
+  open(isIos, onComplete);
   // The button is there, but disabled, until the preview has loaded.
   await screen.findByText("pl");
   fireEvent.click(screen.getByRole("button", { name: /push all/i }));
@@ -102,7 +105,7 @@ describe("PushPreviewDialog", () => {
   });
 
   test("sends every App Store draft, also the ones made outside the version editor", async () => {
-    const { publish, publishAllLocalizations } = stubApi([
+    const { publish } = stubApi([
       { kind: "listing", ref: "en-US", status: "published" },
       { kind: "localization", ref: "pl", status: "published" },
     ]);
@@ -110,11 +113,7 @@ describe("PushPreviewDialog", () => {
     await openAndPush(true);
 
     expect(await screen.findByRole("button", { name: /done/i })).toBeTruthy();
-    expect(publish).toHaveBeenCalledWith("app-1");
-    // The listing texts go last: a version draft carries a copy of them.
-    expect(publishAllLocalizations.mock.invocationCallOrder[0]).toBeLessThan(
-      publish.mock.invocationCallOrder[0],
-    );
+    expect(publish.mock.calls).toEqual([["app-1", { skipLeftovers: true }]]);
     expectNothingFailed();
   });
 
@@ -150,31 +149,62 @@ describe("PushPreviewDialog", () => {
           status: "failed",
         },
       ],
-      ["pl: title/subtitle: taken"],
+      { errors: ["pl: title/subtitle: taken"] },
     );
 
     await openAndPush(true);
 
     expect(await refusals()).toBe(
-      "pl: title/subtitle: taken\nen-US: name: taken\nfr-FR: not published",
+      "en-US: name: taken\nfr-FR: not published\npl: title/subtitle: taken",
     );
   });
 
   test("shows a refused version editor text that the report leaves out", async () => {
-    stubApi([], ["de-DE: this version cannot be edited"]);
+    stubApi([], { errors: ["de-DE: this version cannot be edited"] });
 
     await openAndPush(true);
 
     expect(await refusals()).toBe("de-DE: this version cannot be edited");
   });
 
-  test("keeps the refusals of the first call when the second one fails", async () => {
-    const { publish } = stubApi([], ["pl: title/subtitle: taken"]);
+  test("shows that the publish itself failed", async () => {
+    const { publish } = stubApi([]);
     publish.mockRejectedValue(new Error("Failed to fetch"));
 
     await openAndPush(true);
 
-    expect(await refusals()).toBe("pl: title/subtitle: taken\nFailed to fetch");
+    expect(await refusals()).toBe("Failed to fetch");
+  });
+
+  test("says that older texts are left to the Publish page", async () => {
+    const [english, polish] = PREVIEW.listings.changes;
+    stubApi([], {
+      preview: {
+        ...PREVIEW,
+        listings: { changes: [{ ...english, isLeftover: true }, polish], count: 2 },
+      },
+    });
+    open(true);
+
+    expect(await screen.findByText(/older texts are still waiting for en-US/i)).toBeInTheDocument();
+    expect(screen.queryByText("en-US")).toBeNull();
+    expect(screen.getByText("pl")).toBeInTheDocument();
+  });
+
+  test("does not call the store up to date while older texts wait", async () => {
+    const changes = PREVIEW.listings.changes.map((c) => ({ ...c, isLeftover: true }));
+    stubApi([], { preview: { ...PREVIEW, listings: { changes, count: 2 } } });
+    let isOpen = true;
+    open(true, undefined, () => {
+      isOpen = false;
+    });
+
+    const link = await screen.findByRole("link", { name: /publish page/i });
+    expect(screen.queryByText(/up to date/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /push all/i })).toBeDisabled();
+    expect(link).toHaveAttribute("href", "/apps/app-1/publish");
+    fireEvent.click(link);
+    expect(isOpen).toBe(false);
   });
 
   test("scrolls to the reason, which can be far above the button", async () => {
@@ -186,7 +216,7 @@ describe("PushPreviewDialog", () => {
       scrolled.push(this);
     });
     spies.push(scrollIntoView);
-    stubApi([], ["pl: taken"]);
+    stubApi([], { errors: ["pl: taken"] });
 
     await openAndPush(true);
 
@@ -208,14 +238,13 @@ describe("PushPreviewDialog", () => {
   });
 
   test("keeps publishing Google Play listings the way it did", async () => {
-    const { publish, publishAllLocalizations, publishListings } = stubApi([]);
+    const { publish, publishListings } = stubApi([]);
 
     await openAndPush(false);
 
     expect(await screen.findByRole("button", { name: /done/i })).toBeTruthy();
     expect(publishListings).toHaveBeenCalledWith("app-1");
     expect(publish).not.toHaveBeenCalled();
-    expect(publishAllLocalizations).not.toHaveBeenCalled();
     expectNothingFailed();
   });
 });
