@@ -47,7 +47,7 @@ beforeEach(() => {
 				.map(([field, newValue]) => ({ field, newValue, oldValue: null }));
 			const diffs = [
 				{ fields, language: "en-US" },
-				{ fields: added, language: "pl" },
+				{ fields: added, isNewLanguage: true, language: "pl" },
 			].filter((d) => d.fields.length > 0);
 			return json({ diffs }, diffsStatus);
 		}
@@ -164,7 +164,9 @@ describe("publish page of an app without a store connection", () => {
 		drafts.title = "Written by an assistant meanwhile";
 		await user.click(button);
 		expect(
-			await screen.findByText("There are new changes: en-US. Read them, then try again."),
+			await screen.findByText(
+				"There are new changes: en-US. Paste them into the store, then try again.",
+			),
 		).toBeInTheDocument();
 		expect(screen.getAllByText("New")[0].nextElementSibling).toHaveTextContent(
 			"Written by an assistant meanwhile",

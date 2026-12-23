@@ -87,7 +87,14 @@ export function PublicPublishView({
   storeType?: string;
 }) {
   const diffs = useListingDiffs(appId);
-  const markPublished = useMarkPublished(appId, useReadChanges(diffs, diffEntries));
+  const markPublished = useMarkPublished(
+    appId,
+    useReadChanges(
+      diffs,
+      diffEntries,
+      "Paste them into the store, then try again.",
+    ),
+  );
   const keepStoreText = useKeepStoreText(appId);
   const list = useMemo(() => diffs.data ?? [], [diffs.data]);
   const changed = list.reduce((n, d) => n + d.fields.length, 0);

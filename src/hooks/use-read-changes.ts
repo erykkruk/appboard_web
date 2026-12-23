@@ -13,7 +13,10 @@ const READING_MS = 1000;
 const MAX_PLACES = 3;
 
 /** One entry per change on the screen: its place first, then what makes it another change. */
-export const overviewEntries = ({ assets, listings }: PublishingOverview) => [
+export const overviewEntries = ({
+	assets,
+	listings,
+}: Pick<PublishingOverview, "assets" | "listings">) => [
 	...listings.changes.flatMap(({ diffs, fields, language }) =>
 		(diffs ?? fields).map((change) => JSON.stringify([language, change])),
 	),
@@ -49,6 +52,7 @@ export function assertNoDraftSave(queryClient: QueryClient, appId: string) {
  *
  * Returns the check to run before anything goes out: it reads the list once
  * more and throws when a change in it is not on the screen, or only just came.
+ * `nextStep` tells what to do about such a change.
  */
 export function useReadChanges<T>(
 	{
@@ -57,6 +61,7 @@ export function useReadChanges<T>(
 		refetch,
 	}: Pick<UseQueryResult<T>, "data" | "isFetching" | "refetch">,
 	entriesOf: (data: T) => string[],
+	nextStep = "Read them, then try again.",
 ) {
 	/** Everything that was on the screen, so "Undo" is no news. */
 	const known = useRef<Set<string> | null>(null);
@@ -71,7 +76,12 @@ export function useReadChanges<T>(
 	}, []);
 
 	useEffect(() => {
-		if (!data) return;
+		if (!data) {
+			// Not loaded yet, or a dialog that was closed: the next list is a first one.
+			known.current = null;
+			isFirstRead.current = true;
+			return;
+		}
 		const isSilent = isFirstRead.current || isChecking.current;
 		if (!isFetching) isFirstRead.current = false;
 		const entries = entriesOf(data);
@@ -106,10 +116,10 @@ export function useReadChanges<T>(
 			if (added.length > 0) addNews(added);
 			const unread = added.length > 0 || hadTimeToRead ? added : justCame;
 			if (unread.length > 0) {
-				throw new Error(`${newsText(unread)} Read them, then try again.`);
+				throw new Error(`${newsText(unread)} ${nextStep}`);
 			}
 		} finally {
 			isChecking.current = false;
 		}
-	}, [addNews, data, entriesOf, refetch]);
+	}, [addNews, data, entriesOf, nextStep, refetch]);
 }
