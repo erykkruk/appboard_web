@@ -518,7 +518,10 @@ export interface PendingListingChange {
 	/** Missing while the backend is older than this panel. */
 	diffs?: PublishingDiff[];
 	fields: string[];
-	/** Saved before Push to App Store sent listing texts, so it may be out of date. */
+	/**
+	 * Texts that wait since before Push to App Store sent listing texts, so they
+	 * may be out of date. The newer texts of the language are an entry of their own.
+	 */
 	isLeftover?: boolean;
 	/** The store has no texts in this language. */
 	isNewLanguage?: boolean;

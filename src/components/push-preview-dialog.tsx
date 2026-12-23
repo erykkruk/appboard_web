@@ -89,7 +89,7 @@ export function PushPreviewDialog({
   const [isPushingAll, setIsPushingAll] = useState(false);
   const [showDiffDetails, setShowDiffDetails] = useState(false);
 
-  // The push leaves older listing drafts to the Publish page, which shows both
+  // The push leaves older listing texts to the Publish page, which shows both
   // texts of each.
   const changes = data?.listings.changes.filter((c) => !c.isLeftover) ?? [];
   const leftovers = (data?.listings.changes ?? [])
