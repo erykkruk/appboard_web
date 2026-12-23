@@ -485,10 +485,17 @@ export interface GenerateListingFieldRequest {
 	platform: string;
 }
 
+export interface PendingListingChange {
+	fields: string[];
+	/** Saved before Push to App Store sent listing texts, so it may be out of date. */
+	isLeftover?: boolean;
+	language: string;
+}
+
 export interface PublishingOverview {
 	listings: {
 		count: number;
-		changes: { language: string; fields: string[] }[];
+		changes: PendingListingChange[];
 	};
 	assets: {
 		count: number;
@@ -522,7 +529,7 @@ export interface PushPreview {
 	} | null;
 	isIos: boolean;
 	listings: {
-		changes: { language: string; fields: string[] }[];
+		changes: PendingListingChange[];
 		count: number;
 	};
 	privacy: {

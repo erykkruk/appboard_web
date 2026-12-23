@@ -52,7 +52,7 @@ export function usePublish(appId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (submitForReview?: boolean) =>
-			api.publishing.publish(appId, submitForReview),
+			api.publishing.publish(appId, { submitForReview }),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
