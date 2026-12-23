@@ -388,6 +388,7 @@ describe("publish page of a connected app", () => {
     versionChange = {
       diffs: [{ field: "title", newValue: "Voyages", oldValue: null, source: "listing" }],
       fields: ["title"],
+      isNewLanguage: true,
       language: "fr-FR",
     };
     renderPage();

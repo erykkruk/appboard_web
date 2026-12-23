@@ -22,19 +22,26 @@ function renderChanges(
 	props: Partial<ComponentProps<typeof TextChanges>> = {},
 ) {
 	const keep = mock(async () => {});
+	const keepAll = mock(async () => {});
 	const removeLanguage = mock(async () => {});
 	render(
 		<TextChanges
 			appId="app-1"
 			disabled={false}
-			keepStoreText={{ isPending: false, isWriting: () => false, keep, removeLanguage }}
+			keepStoreText={{
+				isPending: false,
+				isWriting: () => false,
+				keep,
+				keepAll,
+				removeLanguage,
+			}}
 			languages={[{ fields, language: "en-US" }]}
 			platform="ios"
 			versionHref="/apps/app-1/versions/v-1"
 			{...props}
 		/>,
 	);
-	return { keep, removeLanguage, user: userEvent.setup() };
+	return { keep, keepAll, removeLanguage, user: userEvent.setup() };
 }
 
 const keepButton = () => screen.queryByRole("button", { name: /Keep the store text/ });
@@ -53,6 +60,21 @@ describe("changesByLanguage", () => {
 		).toEqual([
 			{ fields: [listing], language: "en-US" },
 			{ fields: [listing, version], language: "pl" },
+		]);
+	});
+
+	test("marks older texts and new languages", () => {
+		const listing = diff({ field: "keywords" });
+		const version = diff({ field: "description", source: "version" });
+		expect(
+			changesByLanguage([
+				{ diffs: [listing], fields: ["keywords"], isLeftover: true, language: "pl" },
+				{ diffs: [version], fields: ["description"], language: "pl" },
+				{ diffs: [listing], fields: ["keywords"], isNewLanguage: true, language: "uk" },
+			]),
+		).toEqual([
+			{ fields: [{ ...listing, isLeftover: true }, version], language: "pl" },
+			{ fields: [listing], isNewLanguage: true, language: "uk" },
 		]);
 	});
 
@@ -104,12 +126,12 @@ describe("TextChanges", () => {
 
 	test("a field with a draft in both places says which text is sent", () => {
 		renderChanges([
-			diff({ field: "fullDesc", newValue: "Written later" }),
-			diff({ field: "description", newValue: "Written first", source: "version" }),
+			diff({ field: "fullDesc", newValue: "From the listing" }),
+			diff({ field: "description", newValue: "Sent last", source: "version" }),
 			diff({ field: "keywords" }),
 		]);
-		expect(screen.getByText("Description")).toBeInTheDocument();
-		const row = screen.getByText("Description (version editor)").closest(".space-y-1\\.5");
+		expect(screen.getByText("Description (version editor)")).toBeInTheDocument();
+		const row = screen.getByText("Description").closest(".space-y-1\\.5");
 		expect(row).toHaveTextContent("The store gets that one");
 		expect(screen.getAllByText(/The store gets that one/)).toHaveLength(1);
 	});
@@ -147,17 +169,18 @@ describe("TextChanges", () => {
 			diff({ newValue: "Voyages", oldValue: null }),
 			diff({ field: "keywords", newValue: "voyage,train", oldValue: null }),
 		];
-		const { removeLanguage, user } = renderChanges(fields);
+		const { removeLanguage, user } = renderChanges([], {
+			languages: [{ fields, isNewLanguage: true, language: "en-US" }],
+		});
 		expect(keepButton()).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Remove this language: en-US" }));
 		expect(removeLanguage).toHaveBeenCalledWith("en-US", fields);
 	});
 
-	test("a language of the version editor is in the store, even without a name", () => {
-		renderChanges(
-			[diff({ field: "title", newValue: "Reisen", oldValue: "", source: "version" })],
-			{ newLanguageHint: "Add it first" },
-		);
+	test("a language of the store is not new, even without a name there", () => {
+		renderChanges([diff({ newValue: "Reisen", oldValue: "" })], {
+			newLanguageHint: "Add it first",
+		});
 		expect(screen.queryByText("Add it first")).toBeNull();
 		expect(screen.queryByText("new language")).toBeNull();
 	});
@@ -219,14 +242,37 @@ describe("TextChanges", () => {
 		).toHaveAttribute("href", "/apps/app-1/versions/v-1?language=en-US");
 	});
 
-	test("a language that is not in the store has no text to keep", () => {
-		renderChanges([
-			diff({ oldValue: null }),
-			diff({ field: "keywords", newValue: "a,b", oldValue: null }),
-		], { newLanguageHint: "Add it first" });
+	test("a language that is not in the store has no text to keep, with or without a name", () => {
+		renderChanges([], {
+			languages: [
+				{
+					fields: [diff({ field: "keywords", newValue: "a,b", oldValue: null })],
+					isNewLanguage: true,
+					language: "uk",
+				},
+			],
+			newLanguageHint: "Add it first",
+		});
 		expect(screen.getByText("Add it first")).toBeInTheDocument();
 		expect(screen.getByText("new language")).toBeInTheDocument();
 		expect(keepButton()).toBeNull();
+	});
+
+	test("older texts are marked and can all go at once", async () => {
+		const older = diff({ isLeftover: true } as Partial<PublishingDiff>);
+		const { keepAll, user } = renderChanges([], {
+			languages: [
+				{ fields: [older, diff({ field: "keywords" })], language: "en-US" },
+				{ fields: [older], language: "pl" },
+			],
+		});
+		expect(screen.getByText(/^2 texts are marked as older/)).toBeInTheDocument();
+		expect(screen.getAllByText("older")).toHaveLength(2);
+		await user.click(screen.getByRole("button", { name: /for all older ones/ }));
+		expect(keepAll).toHaveBeenCalledWith([
+			{ ...older, language: "en-US" },
+			{ ...older, language: "pl" },
+		]);
 	});
 
 	test("nothing can be thrown out while the texts are being published", () => {

@@ -27,10 +27,16 @@ import type {
 } from "@/lib/types";
 
 /** Without a source it is a listing draft, the only kind a link import has. */
-type TextChange = ListingDiffField & Partial<Pick<PublishingDiff, "source">>;
+type TextChange = ListingDiffField &
+  Partial<Pick<PublishingDiff, "source">> & {
+    /** Saved while Push to App Store still left the listing texts out. */
+    isLeftover?: boolean;
+  };
 
 interface LanguageChanges {
   fields: TextChange[];
+  /** The store has no texts in this language, so there are none to go back to. */
+  isNewLanguage?: boolean;
   language: string;
 }
 
@@ -71,15 +77,20 @@ export function inStoreOrder(platform: Platform, fields: TextChange[]): TextChan
 export function changesByLanguage(
   changes: PublishingOverview["listings"]["changes"],
 ): LanguageChanges[] | null {
-  const byLanguage = new Map<string, TextChange[]>();
-  for (const { diffs, language } of changes) {
+  const byLanguage = new Map<string, LanguageChanges>();
+  for (const { diffs, isLeftover, isNewLanguage, language } of changes) {
     if (!diffs) return null;
     if (diffs.length === 0) continue;
-    byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...diffs]);
+    const entry = byLanguage.get(language) ?? { fields: [], language };
+    entry.fields.push(
+      ...(isLeftover ? diffs.map((diff) => ({ ...diff, isLeftover })) : diffs),
+    );
+    if (isNewLanguage) entry.isNewLanguage = true;
+    byLanguage.set(language, entry);
   }
-  return [...byLanguage]
-    .map(([language, fields]) => ({ fields, language }))
-    .sort((a, b) => a.language.localeCompare(b.language));
+  return [...byLanguage.values()].sort((a, b) =>
+    a.language.localeCompare(b.language),
+  );
 }
 
 interface TextChangesProps {
@@ -109,20 +120,38 @@ export function TextChanges({
   newLanguageHint,
   ...row
 }: TextChangesProps) {
+  const older = languages.flatMap(({ fields, language }) =>
+    fields.filter((f) => f.isLeftover).map((f) => ({ ...f, language })),
+  );
   return (
     <>
-      {languages.map(({ fields, language }) => {
-        const listingTexts = new Map(
+      {older.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-amber-500/40 p-4 text-sm">
+          <p>
+            {older.length === 1
+              ? "One text is marked as older: it was"
+              : `${older.length} texts are marked as older: they were`}{" "}
+            saved before this update, when Push to App Store did not send{" "}
+            {older.length === 1 ? "it" : "them"}. The store may have newer
+            texts by now, so compare before you publish.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={row.disabled || row.keepStoreText.isPending}
+            onClick={firstClick(() => row.keepStoreText.keepAll(older))}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Keep the store text for all older ones
+          </Button>
+        </div>
+      )}
+      {languages.map(({ fields, isNewLanguage: isNew = false, language }) => {
+        const versionTexts = new Map(
           fields
-            .filter((f) => f.source !== "version")
-            .map((f) => [f.field, f.newValue]),
+            .filter((f) => f.source === "version")
+            .map((f) => [listingField(f.field), f.newValue]),
         );
-        // Both stores require a title, so a language without one in the store
-        // is not in the store yet and has no text to go back to.
-        // The version editor only has languages of the store.
-        const isNew =
-          listingTexts.size === fields.length &&
-          fields.some((f) => f.field === "title" && !f.oldValue);
         return (
           <Card key={language} className="max-md:gap-4 max-md:py-4">
             <CardHeader className="max-md:px-4">
@@ -145,9 +174,9 @@ export function TextChanges({
                   change={change}
                   isNewLanguage={isNew}
                   isReplaced={
-                    change.source === "version" &&
-                    listingTexts.has(listingField(change.field)) &&
-                    listingTexts.get(listingField(change.field)) !== change.newValue
+                    change.source !== "version" &&
+                    versionTexts.has(change.field) &&
+                    versionTexts.get(change.field) !== change.newValue
                   }
                   language={language}
                   {...row}
@@ -196,7 +225,7 @@ function ChangeRow({
 }: Omit<TextChangesProps, "languages" | "newLanguageHint"> & {
   change: TextChange;
   isNewLanguage: boolean;
-  /** The listing has a later text for the same field, which is sent last. */
+  /** The version editor has another text for the same field, which is sent last. */
   isReplaced: boolean;
   language: string;
 }) {
@@ -216,7 +245,14 @@ function ChangeRow({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-medium text-sm">{label}</span>
+        <span className="font-medium text-sm">
+          {label}
+          {change.isLeftover && (
+            <Badge variant="outline" className="ml-2 font-normal text-amber-500">
+              older
+            </Badge>
+          )}
+        </span>
         <span className="flex items-center gap-2">
           {limit !== undefined && (
             <span
@@ -294,7 +330,7 @@ function ChangeRow({
       {isReplaced && (
         <p className="flex items-center gap-1 text-amber-500 text-xs">
           <AlertCircle className="h-3 w-3 shrink-0" />
-          The listing has a newer text for this field. The store gets that one.
+          The version editor has another text for this field. The store gets that one.
         </p>
       )}
       {inVersionEditor && (
