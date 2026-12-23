@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import { showReplacedTexts } from "@/lib/replaced-texts";
 
 export function usePublishSettings(appId: string) {
 	return useQuery({
@@ -46,7 +47,7 @@ export function usePublish(appId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (submitForReview?: boolean) =>
-			api.publishing.publish(appId, submitForReview),
+			api.publishing.publish(appId, { submitForReview }),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["publishing", appId] });
 			queryClient.invalidateQueries({ queryKey: ["listings", appId] });
@@ -241,6 +242,7 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			localizationId,
 			data,
 		}: {
+			language: string;
 			localizationId: string;
 			data: Partial<{
 				title: string;
@@ -256,7 +258,11 @@ export function useUpdateLocalization(appId: string, versionId: string) {
 			}>;
 		}) =>
 			api.publishing.updateLocalization(appId, versionId, localizationId, data),
-		onSuccess: (result) => {
+		onSuccess: (result, { language }) => {
+			showReplacedTexts(result.replacedListingDraft, {
+				editor: "Text & keywords",
+				language,
+			});
 			queryClient.invalidateQueries({
 				queryKey: ["publishing", appId, "versions", versionId],
 			});

@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -85,7 +86,18 @@ export function PushPreviewDialog({
   const [showDiffDetails, setShowDiffDetails] = useState(false);
   const diffsQuery = useListingDiffs(appId, open && showDiffDetails);
 
-  const hasListingChanges = (data?.listings.count ?? 0) > 0;
+  // The push leaves older listing texts to the Publish page, which shows both
+  // texts of each.
+  const changes = data?.listings.changes.filter((c) => !c.isLeftover) ?? [];
+  const older = data?.listings.changes.filter((c) => c.isLeftover) ?? [];
+  const leftovers = older.map((c) => c.language);
+  const hasListingChanges = changes.length > 0;
+  const diffs = diffsQuery.data
+    ?.map(({ fields, language }) => {
+      const left = older.find((c) => c.language === language)?.fields ?? [];
+      return { fields: fields.filter((f) => !left.includes(f.field)), language };
+    })
+    .filter(({ fields }) => fields.length > 0);
   const hasAssetChanges = (data?.assets.count ?? 0) > 0;
   const hasCategories = data?.categories != null;
   const hasAgeRating = data?.ageRating?.configured === true;
@@ -112,10 +124,22 @@ export function PushPreviewDialog({
     try {
       switch (section) {
         case "listings":
-          // App Store listing content lives in per-version localizations, not
-          // the `listings` table — push those; Google Play uses listings.publish.
+          // App Store drafts live in two places, the listing texts and the
+          // version editor: the full publish sends both.
           if (isIos) {
-            await api.publishing.publishAllLocalizations(appId);
+            const { report = [], versionLocalizations } =
+              await api.publishing.publish(appId, { skipLeftovers: true });
+            const failed = report
+              .filter((item) => item.status === "failed")
+              .map(({ error = "not published", ref }) =>
+                // A version editor refusal already starts with its language.
+                error.startsWith(`${ref}: `) ? error : `${ref}: ${error}`,
+              );
+            const reasons = new Set([
+              ...failed,
+              ...(versionLocalizations?.errors ?? []),
+            ]);
+            if (reasons.size > 0) throw new Error([...reasons].join("\n"));
           } else {
             await api.listings.publish(appId);
           }
@@ -151,6 +175,10 @@ export function PushPreviewDialog({
   }, [sectionHasData, statuses, pushSection]);
 
   const resetAndClose = useCallback(() => {
+    // However the dialog is closed, the page behind it shows what was sent.
+    if (Object.values(statuses).some((s) => s === "done" || s === "error")) {
+      onComplete();
+    }
     setStatuses({
       listings: "idle",
       categories: "idle",
@@ -165,12 +193,7 @@ export function PushPreviewDialog({
     });
     setIsPushingAll(false);
     onOpenChange(false);
-  }, [onOpenChange]);
-
-  const handleDone = useCallback(() => {
-    onComplete();
-    resetAndClose();
-  }, [onComplete, resetAndClose]);
+  }, [statuses, onComplete, onOpenChange]);
 
   return (
     <Dialog
@@ -184,7 +207,7 @@ export function PushPreviewDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {isIos ? "Push to App Store" : "Push as Draft"}
@@ -200,16 +223,33 @@ export function PushPreviewDialog({
         ) : !hasPendingChanges ? (
           <div className="flex flex-col items-center gap-2 py-6 text-muted-foreground">
             <CheckCircle2 className="h-8 w-8" />
-            <p className="text-sm font-medium">No pending changes</p>
-            <p className="text-xs">Everything is up to date with the store.</p>
+            <p className="text-sm font-medium">
+              {leftovers.length > 0 ? "No new changes" : "No pending changes"}
+            </p>
+            {leftovers.length > 0 ? (
+              <Leftovers
+                appId={appId}
+                languages={leftovers}
+                onLeave={resetAndClose}
+              />
+            ) : (
+              <p className="text-xs">Everything is up to date with the store.</p>
+            )}
           </div>
         ) : (
-          <div className="space-y-3 py-1">
+          <div className="min-w-0 space-y-3 py-1">
+            {leftovers.length > 0 && (
+              <Leftovers
+                appId={appId}
+                languages={leftovers}
+                onLeave={resetAndClose}
+              />
+            )}
             {/* Listings */}
             <Section
               icon={<Globe className="h-4 w-4" />}
               title="Listings"
-              badge={hasListingChanges ? data!.listings.count : undefined}
+              badge={hasListingChanges ? changes.length : undefined}
               skipped={!sectionHasData.listings}
               status={statuses.listings}
               errorMessage={errors.listings}
@@ -219,8 +259,8 @@ export function PushPreviewDialog({
               {hasListingChanges && (
                 <div className="space-y-2">
                   <ul className="space-y-1">
-                    {data!.listings.changes.map((change) => (
-                      <li key={change.language} className="text-xs text-muted-foreground">
+                    {changes.map((change, index) => (
+                      <li key={`${change.language}-${index}`} className="text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">
                           {change.language}
                         </span>
@@ -250,12 +290,12 @@ export function PushPreviewDialog({
                           <Skeleton className="h-16 w-full" />
                         </div>
                       )}
-                      {diffsQuery.data && diffsQuery.data.length === 0 && (
+                      {diffs && diffs.length === 0 && (
                         <p className="text-xs text-muted-foreground">
                           No field diffs available.
                         </p>
                       )}
-                      {diffsQuery.data?.map((langDiff) => (
+                      {diffs?.map((langDiff) => (
                         <Collapsible
                           key={langDiff.language}
                           className="rounded-md border border-border bg-card"
@@ -400,7 +440,7 @@ export function PushPreviewDialog({
 
         <DialogFooter>
           {allDone ? (
-            <Button onClick={handleDone}>Done</Button>
+            <Button onClick={resetAndClose}>Done</Button>
           ) : (
             <>
               <Button
@@ -431,6 +471,31 @@ export function PushPreviewDialog({
   );
 }
 
+function Leftovers({
+  appId,
+  languages,
+  onLeave,
+}: {
+  appId: string;
+  languages: string[];
+  onLeave: () => void;
+}) {
+  return (
+    <p className="text-xs text-amber-500">
+      Older texts are still waiting for {languages.join(", ")}. They are not sent
+      from here, because the store may have newer ones by now.{" "}
+      <Link
+        href={`/apps/${appId}/publish`}
+        className="underline"
+        onClick={onLeave}
+      >
+        Compare them on the Publish page
+      </Link>
+      .
+    </p>
+  );
+}
+
 function Section({
   icon,
   title,
@@ -452,6 +517,12 @@ function Section({
   canPush?: boolean;
   children?: React.ReactNode;
 }) {
+  // The push buttons can be a long list of languages below the reason.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status === "error") errorRef.current?.scrollIntoView({ block: "center" });
+  }, [status]);
+
   return (
     <div className="rounded-lg border border-border px-3 py-2.5">
       <div className="flex items-center gap-2">
@@ -492,7 +563,12 @@ function Section({
         )}
       </div>
       {status === "error" && errorMessage && (
-        <p className="mt-1.5 text-xs text-red-400">{errorMessage}</p>
+        <p
+          ref={errorRef}
+          className="mt-1.5 whitespace-pre-line break-words text-xs text-red-400"
+        >
+          {errorMessage}
+        </p>
       )}
       {children && <div className="mt-1.5">{children}</div>}
     </div>

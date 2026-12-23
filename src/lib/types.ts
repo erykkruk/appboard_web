@@ -485,10 +485,20 @@ export interface GenerateListingFieldRequest {
 	platform: string;
 }
 
+export interface PendingListingChange {
+	fields: string[];
+	/**
+	 * Texts that wait since before Push to App Store sent listing texts, so they
+	 * may be out of date. The newer texts of the language are an entry of their own.
+	 */
+	isLeftover?: boolean;
+	language: string;
+}
+
 export interface PublishingOverview {
 	listings: {
 		count: number;
-		changes: { language: string; fields: string[] }[];
+		changes: PendingListingChange[];
 	};
 	assets: {
 		count: number;
@@ -522,7 +532,7 @@ export interface PushPreview {
 	} | null;
 	isIos: boolean;
 	listings: {
-		changes: { language: string; fields: string[] }[];
+		changes: PendingListingChange[];
 		count: number;
 	};
 	privacy: {
@@ -597,9 +607,20 @@ export interface VersionDetail {
 	source?: "live" | "cache";
 }
 
+/** Unsent texts by listing field. */
+export type ReplacedTexts = Record<string, string>;
+
 export interface UpdateLocalizationResult {
+	/** Texts that waited in the listing draft and are gone now. */
+	replacedListingDraft?: ReplacedTexts;
 	updated: boolean;
 	savedLocally?: boolean;
+}
+
+export interface SavedListingDraft {
+	listing: Listing;
+	/** Texts that waited in the version editor and are gone now. */
+	replacedVersionDraft?: ReplacedTexts;
 }
 
 export interface UpdateCopyrightResult {

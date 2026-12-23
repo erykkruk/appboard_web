@@ -95,6 +95,7 @@ import type {
 	ReviewList,
 	ReviewScope,
 	ReviewStats,
+	SavedListingDraft,
 	SceneData,
 	ScreenshotDimensionErrorData,
 	ScreenshotScene,
@@ -747,9 +748,10 @@ export const api = {
 				`/api/apps/${appId}/history${toQuery(params ?? {})}`,
 			).then((r) => r.history),
 		rollback: (appId: string, historyId: string) =>
-			fetchApi<void>(`/api/apps/${appId}/history/${historyId}/rollback`, {
-				method: "POST",
-			}),
+			fetchApi<Pick<SavedListingDraft, "replacedVersionDraft">>(
+				`/api/apps/${appId}/history/${historyId}/rollback`,
+				{ method: "POST" },
+			),
 	},
 
 	listings: {
@@ -790,13 +792,10 @@ export const api = {
 				translationInstructions?: string;
 			},
 		) =>
-			fetchApi<{ listing: Listing }>(
-				`/api/apps/${appId}/listings/${language}`,
-				{
-					body: JSON.stringify(data),
-					method: "PUT",
-				},
-			).then((r) => r.listing),
+			fetchApi<SavedListingDraft>(`/api/apps/${appId}/listings/${language}`, {
+				body: JSON.stringify(data),
+				method: "PUT",
+			}),
 		publishCategories: (appId: string) =>
 			fetchApi<{ success: boolean }>(
 				`/api/apps/${appId}/listings/categories/publish`,
@@ -915,19 +914,17 @@ export const api = {
 				{ body: formData, headers: {}, method: "POST" },
 			);
 		},
-		publish: (appId: string, submitForReview?: boolean) =>
+		publish: (
+			appId: string,
+			options: { skipLeftovers?: boolean; submitForReview?: boolean } = {},
+		) =>
 			fetchApi<PublishResult>(`/api/apps/${appId}/publishing/publish`, {
-				body: JSON.stringify(submitForReview ? { submitForReview: true } : {}),
+				body: JSON.stringify(options),
 				method: "POST",
 			}),
 		publishLocalizations: (appId: string, versionId: string) =>
 			fetchApi<PublishLocalizationsResult>(
 				`/api/apps/${appId}/publishing/versions/${versionId}/publish-localizations`,
-				{ method: "POST" },
-			),
-		publishAllLocalizations: (appId: string) =>
-			fetchApi<PublishLocalizationsResult>(
-				`/api/apps/${appId}/publishing/publish-localizations`,
 				{ method: "POST" },
 			),
 		reorderScreenshots: (
