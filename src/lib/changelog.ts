@@ -9,7 +9,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.32.0",
     serverVersion: "0.32.0",
-    date: "2026-12-22",
+    date: "2026-12-24",
     changes: [
       "New page Settings > AI agents: connect an assistant such as Claude, Codex, Grok Build or VS Code to AppBoard. Create a key, copy the text for your assistant and ask it to improve your store texts",
       "You choose what a key may do. With 'Drafts only' (the default) the assistant reads your apps, writes drafts and tracks keywords, and you publish. With 'Full access' it can do everything you can do here. You can revoke a key at any time",
@@ -24,7 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.31.0",
     serverVersion: "0.31.0",
-    date: "2026-12-22",
+    date: "2026-12-24",
     changes: [
       "iPhone Duo screenshots: Previews & Screenshots has a new iPhone Duo tab to upload, order, copy and delete them on the App Store. The outer and the inner display share one set of up to 10 screenshots per language, as in App Store Connect. Crop Screenshot starts on the display and orientation your file was made for",
       "Screenshot editor: two new canvases, iPhone Duo (outer) 1398 x 2034 and iPhone Duo (inner) 2853 x 2007, and three drawn frames: closed, open and open upright. Every template works on both. The free editor has them too",
@@ -37,13 +37,15 @@ export const CHANGELOG: ChangelogEntry[] = [
   },
   {
     version: "0.30.1",
-    serverVersion: "0.30.4",
-    date: "2026-12-22",
+    serverVersion: "0.30.5",
+    date: "2026-12-24",
     changes: [
       "Publishing to the App Store now tells you when Apple refused a change, for which language and why. The refused text stays in your draft, so you can correct it and publish again. Before, it could show as published although it never reached App Store Connect",
       "Push to App Store in the app header sends every pending text, including the ones edited outside the version editor",
       "API and MCP: publishing with submitForReview no longer submits your app for review when one of its changes was refused",
+      "If you edited the same field in Text & keywords and in the version editor, the store gets the later edit",
       "A failed app audit shows the reason instead of [object Object]",
+      "Rankings by version: apps that are not in every App Store country no longer show their measurements under 'unknown'. The tracker matches keywords with the listing in the language of the market",
     ],
   },
   {
